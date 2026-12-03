@@ -357,7 +357,8 @@ function sleep(ms) {
   });
 }
 const BAUD = 500000;           // as in pommai_uno.ino
-const REACTION_MIN_MS = 2500, REACTION_MAX_MS = 6000;   // a reaction plays its emotion about twice, within these
+const HEAD_MOTION_GAIN = 1.15;
+const REACTION_MIN_MS = 2500, REACTION_MAX_MS = 6000;
 const PAN_LIMIT = 60, TILT_LIMIT = 25;
 
 // ------------------------------------------------------------------ icons
@@ -688,9 +689,9 @@ function trackOf(face) {
   const ok = pts.filter(Boolean);
   const mx = ok.reduce((a, q) => a + q[0], 0) / (ok.length || 1), my = ok.reduce((a, q) => a + q[1], 0) / (ok.length || 1);
   const k = poseOf(face.file).follow;
-  let track = pts.map((q) => (q ? [(q[0] - mx) * 0.8 * k, (my - q[1]) * 0.9 * k] : [0, 0]));
+  let track = pts.map((q) => (q ? [(q[0] - mx) * 0.8 * k * HEAD_MOTION_GAIN, (my - q[1]) * 0.9 * k * HEAD_MOTION_GAIN] : [0, 0]));
   const maxP = Math.max(1, ...track.map((t) => Math.abs(t[0]))), maxT = Math.max(1, ...track.map((t) => Math.abs(t[1])));
-  const scale = Math.min(1, 32 / maxP, 15 / maxT);   // big movements on screen stay within reach
+  const scale = Math.min(1, 40 / maxP, 20 / maxT);   // big movements on screen stay within reach
   track = track.map(([a, b]) => [a * scale, b * scale]);
   f.track = track;
   return track;
@@ -698,15 +699,15 @@ function trackOf(face) {
 function ownMotion(kind, t, total) {   // [turn, tilt] at t ms, about one cycle a second
   const cycles = Math.max(1, Math.round(total / 1100)), ph = 2 * Math.PI * cycles * ((t % total) / total);
   switch (kind) {
-    case 'bounce': return [0, 4 * Math.sin(ph)];
-    case 'laugh': return [2 * Math.sin(ph), 3 * Math.sin(2 * ph)];
-    case 'wave': return [10 * Math.sin(ph), 0];
-    case 'sway': return [8 * Math.sin(ph), 2 * Math.sin(2 * ph)];
-    case 'droop': return [3 * Math.sin(ph / 2), 2 * Math.sin(ph)];
-    case 'sob': return [0, 3 * Math.sin(3 * ph)];
-    case 'tremble': return [3 * Math.sin(6 * ph), 0];
-    case 'wonder': return [12 * Math.sin(ph / 2), 3 * Math.cos(ph / 2)];
-    case 'circle': return [12 * Math.sin(ph), 7 * Math.cos(ph)];
+    case 'bounce': return [0, 4 * Math.sin(ph) * HEAD_MOTION_GAIN];
+    case 'laugh': return [2 * Math.sin(ph) * HEAD_MOTION_GAIN, 3 * Math.sin(2 * ph) * HEAD_MOTION_GAIN];
+    case 'wave': return [10 * Math.sin(ph) * HEAD_MOTION_GAIN, 0];
+    case 'sway': return [8 * Math.sin(ph) * HEAD_MOTION_GAIN, 2 * Math.sin(2 * ph) * HEAD_MOTION_GAIN];
+    case 'droop': return [3 * Math.sin(ph / 2) * HEAD_MOTION_GAIN, 2 * Math.sin(ph) * HEAD_MOTION_GAIN];
+    case 'sob': return [0, 3 * Math.sin(3 * ph) * HEAD_MOTION_GAIN];
+    case 'tremble': return [3 * Math.sin(6 * ph) * HEAD_MOTION_GAIN, 0];
+    case 'wonder': return [12 * Math.sin(ph / 2) * HEAD_MOTION_GAIN, 3 * Math.cos(ph / 2) * HEAD_MOTION_GAIN];
+    case 'circle': return [12 * Math.sin(ph) * HEAD_MOTION_GAIN, 7 * Math.cos(ph) * HEAD_MOTION_GAIN];
     default: return [0, 0];
   }
 }
@@ -721,8 +722,8 @@ async function motionLoop() {
     const i = port ? shownIndex : frameAt(current, performance.now());   // on the Uno, or in the preview
     const [fp, ft] = track[Math.min(i, track.length - 1)] || [0, 0];
     const [op, ot] = ownMotion(pose.own, performance.now() - faceStart, f.total);
-    const pan = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, pose.pan + fp + op)));
-    const tilt = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, pose.tilt + ft + ot)));
+    const pan = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, (pose.pan + fp + op) * HEAD_MOTION_GAIN)));
+    const tilt = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, (pose.tilt + ft + ot) * HEAD_MOTION_GAIN)));
     showAim(pan, tilt);
     // Gentle moves, and only when the head would move by 2 degrees or more: the servos draw
     // less current, so the 5 V stays steady for the display.
@@ -748,7 +749,7 @@ function motionName(face) {   // what the head does with this face, in a few wor
   return 'Stays still';
 }
 
-let reactionTimer = 0, baseFace = null;
+let reactionTimer = 0, reactionEndsAt = 0, reactionStartAt = 0, baseFace = null;
 function show(face, { gesture = true, note = '' } = {}) {
   token++;
   paused = false;
@@ -762,22 +763,32 @@ function show(face, { gesture = true, note = '' } = {}) {
 function pick(face) {
   clearTimeout(reactionTimer);
   reactionTimer = 0;
+  reactionEndsAt = 0;
+  reactionStartAt = 0;
+  baseFace = null;
   show(face);
 }
 function react(r, auto = false) {
   const face = byFile.get(r.face);
-  if (!reactionTimer) baseFace = current;   // the normal state: the face picked before, or the robot's own eyes
+  if (!reactionTimer) baseFace = current;
   clearTimeout(reactionTimer);
-  // The emotion plays through about twice, then the robot goes back to normal.
-  const ms = Math.min(REACTION_MAX_MS, Math.max(REACTION_MIN_MS, 2 * load(face).total));
-  reactionTimer = setTimeout(backToNormal, ms);
+  const duration = Math.min(REACTION_MAX_MS, Math.max(REACTION_MIN_MS, 2 * load(face).total));
+  reactionStartAt = Date.now();
+  reactionEndsAt = Date.now() + duration;
+  reactionTimer = setTimeout(backToNormal, duration);
   show(face, { note: (auto ? 'Auto · ' : '') + 'Reaction · ' + cap(r.name) });
   // With the head not following the face, the reaction still gets its own head gesture.
   if (port && $('mov').checked && !$('follow').checked && r.gesture >= 0) sendLine('G:' + r.gesture);
 }
 function backToNormal() {
+  if (!reactionTimer) return;
+  clearTimeout(reactionTimer);
   reactionTimer = 0;
-  if (baseFace) show(baseFace, { gesture: false });   // the head takes that face's pose again
+  reactionEndsAt = 0;
+  reactionStartAt = 0;
+  const normalFace = baseFace;
+  baseFace = null;
+  if (normalFace) show(normalFace, { gesture: false });
   else ownEyes();
 }
 function nextFace() {   // a tap on the head, as on the ESP32: the next face, with its movement
@@ -825,6 +836,11 @@ async function autoLoop() {
   }
 }
 function ownEyes() {
+  clearTimeout(reactionTimer);
+  reactionTimer = 0;
+  reactionEndsAt = 0;
+  reactionStartAt = 0;
+  baseFace = null;
   token++;
   current = null;
   paused = false;
@@ -981,13 +997,16 @@ function spark(keys) {
 
 let nowShown = null;
 function animate(t) {
+  if (reactionTimer && reactionEndsAt && Date.now() >= reactionEndsAt) backToNormal();
   for (const th of thumbs) {
     if (!th.visible) continue;
     const i = frameAt(th.face, t);
     if (i !== th.shown) { draw(th.canvas, load(th.face).raw[i]); th.shown = i; }
   }
   if (current && !paused) {
-    const i = frameAt(current, t);
+    const i = reactionTimer && reactionStartAt
+      ? frameAt(current, Math.max(0, Date.now() - reactionStartAt))
+      : frameAt(current, t);
     const key = current.file + i;
     if (key !== nowShown) { draw($('nowCanvas'), load(current).raw[i]); nowShown = key; }
   } else if (!current) {
@@ -1084,7 +1103,7 @@ function toast(text, kind = 'info') {
 // ------------------------------------------------------------------ wiring up
 $('btnConnect').onclick = connect;
 $('btnPause').onclick = () => { userDid(); togglePause(); };
-$('btnEyes').onclick = () => { userDid(); clearTimeout(reactionTimer); reactionTimer = 0; ownEyes(); };
+$('btnEyes').onclick = () => { userDid(); ownEyes(); };
 $('btnSurprise').onclick = () => { userDid(); surprise(); };
 $('btnCenter').onclick = () => { userDid(); aim(0, 0); };
 $('btnTest').onclick = () => { userDid(); if (need()) { holdHead(6500); sendLine('SERVO:TEST'); } };
