@@ -1,10 +1,11 @@
 // ==========================================================================
-//  PommAI for Arduino Uno
+//  YUYK (PommAI) for Arduino Uno
 //
 //  The Uno has room for only one or two faces, so the computer keeps all 52 and
 //  sends each frame over USB; the Uno draws it on the OLED and moves the head with
 //  the same gestures as the ESP32 robot. Open uno/index.html in Chrome or Edge to
-//  drive it. Without a computer it shows its own blinking eyes.
+//  drive it. Without a computer it shows its own eyes, which blink and, in Auto,
+//  glance around now and then with the head.
 //
 //  Wiring (more in uno/README.md):
 //    OLED SSD1306 128x64, I2C   SDA A4, SCL A5, VCC 5V, GND
@@ -13,7 +14,7 @@
 //    Touch sensor TTP223 OUT    D2    (VCC 5V, GND)
 //
 //  USB serial, 250000 baud, lines ending in a newline:
-//    PING  INFO  SCAN  IDLE  CLS  MOV:0|1  G:<gesture name or number>
+//    PING  INFO  SCAN  IDLE  CLS  MOV:0|1  AUTO:0|1  G:<gesture name or number>
 //    SERVO:<pan>,<tilt>  SERVO:<pan>  SERVO:CENTER  SERVO:TEST  SERVO:RELAX
 //    SERVO:STATUS  SERVO:MEASURE
 //    0x01 <page 0-7> <128 bytes>   one page (8 rows) of the screen; answered "K"
@@ -53,6 +54,7 @@
 static Servo    panServo, tiltServo;
 static bool     attached = false;
 static bool     movement = true;
+static bool     autoMode = true;     // own eyes glance around when the computer is not driving
 static float    pos[2]  = { 0, 0 };   // pan, tilt now, degrees
 static float    fromPos[2], toPos[2];
 
@@ -135,6 +137,10 @@ static void oledClear() {
 // ---------------------------------------------------------------- own eyes, when no computer drives the screen
 static uint32_t nextBlink = 2000, blinkStart = 0;
 static uint8_t  shownEyes = 0;
+static int8_t   eyeShift = 0, shownShift = 0;   // eyes looking left (-) or right (+)
+static uint32_t nextLook = 6000, lookUntil = 0;
+
+static void followTo(float pan, float tilt);
 
 static bool inEye(int x, int y, int cx, uint8_t h) {
     const int w = 26, left = cx - w / 2, top = 32 - h / 2;
@@ -145,13 +151,13 @@ static bool inEye(int x, int y, int cx, uint8_t h) {
     return dx * dx + dy * dy <= r * r;
 }
 
-static void drawEyes(uint8_t h) {
+static void drawEyes(uint8_t h, int8_t shift) {
     for (uint8_t p = 0; p < 8; p++) {
         for (uint8_t x = 0; x < 128; x++) {
             uint8_t b = 0;
             for (uint8_t k = 0; k < 8; k++) {
                 const int y = p * 8 + k;
-                if (inEye(x, y, 40, h) || inEye(x, y, 88, h)) b |= 1 << k;
+                if (inEye(x, y, 40 + shift, h) || inEye(x, y, 88 + shift, h)) b |= 1 << k;
             }
             pageBuf[x] = b;
         }
@@ -160,7 +166,7 @@ static void drawEyes(uint8_t h) {
 }
 
 static void idleTick(uint32_t now) {
-    if (!idleMode || !oledOk) return;
+    if (!idleMode) return;
     uint8_t h = 28;
     if (blinkStart) {
         const uint32_t t = now - blinkStart;
@@ -173,9 +179,22 @@ static void idleTick(uint32_t now) {
     } else if ((int32_t)(now - nextBlink) >= 0) {
         blinkStart = now;
     }
-    if (h != shownEyes) {
-        drawEyes(h);
+    // Auto: now and then the eyes and the head glance to a side, then come back.
+    if (autoMode && lookUntil && (int32_t)(now - lookUntil) >= 0) {
+        lookUntil = 0;
+        eyeShift = 0;
+        if (movement) followTo(0, 0);
+        nextLook = now + 8000 + random(12000);
+    } else if (autoMode && !lookUntil && (int32_t)(now - nextLook) >= 0) {
+        const int8_t dir = random(2) ? 1 : -1;
+        eyeShift = dir * 12;
+        if (movement) followTo(dir * 18, 4);
+        lookUntil = now + 1200 + random(1200);
+    }
+    if (oledOk && (h != shownEyes || eyeShift != shownShift)) {
+        drawEyes(h, eyeShift);
         shownEyes = h;
+        shownShift = eyeShift;
     }
 }
 
@@ -414,9 +433,9 @@ static void gestureCommand(const char *arg) {
 static void handleLine(char *s) {
     if (!*s) return;
     if (!strcasecmp_P(s, PSTR("PING"))) {
-        Serial.print(F("PONG:PommAI-Uno\n"));
+        Serial.print(F("PONG:YUYK-Uno\n"));
     } else if (!strcasecmp_P(s, PSTR("INFO"))) {
-        Serial.print(F("INFO:NAME=PommAI-Uno;VER=1.0.0;UP="));
+        Serial.print(F("INFO:NAME=YUYK-Uno;VER=1.1.0;UP="));
         Serial.print(millis() / 1000);
         Serial.print(F(";HEAP="));
         Serial.print(freeRam());
@@ -434,9 +453,18 @@ static void handleLine(char *s) {
         movement = s[4] == '1';
         if (!movement) followTo(0, 0);   // face forward, then let go
         Serial.print(movement ? F("OK:MOV:1\n") : F("OK:MOV:0\n"));
+    } else if (!strncasecmp_P(s, PSTR("AUTO:"), 5)) {
+        autoMode = s[5] == '1';
+        if (!autoMode && lookUntil) {   // stop a glance in progress
+            lookUntil = 0;
+            eyeShift = 0;
+            if (movement && idleMode) followTo(0, 0);
+        }
+        Serial.print(autoMode ? F("OK:AUTO:1\n") : F("OK:AUTO:0\n"));
     } else if (!strcasecmp_P(s, PSTR("IDLE"))) {
         idleMode = true;
         shownEyes = 0;   // redraw
+        nextLook = millis() + 4000;
         Serial.print(F("OK:IDLE\n"));
     } else if (!strcasecmp_P(s, PSTR("CLS"))) {
         idleMode = false;
@@ -473,7 +501,7 @@ void setup() {
     if (oledOk) oledClear();
     writePose();   // face forward, then let go
     restSince = millis();
-    Serial.print(oledOk ? F("READY:PommAI-Uno\n") : F("READY:PommAI-Uno (no display found: check SDA on A4 and SCL on A5)\n"));
+    Serial.print(oledOk ? F("READY:YUYK-Uno\n") : F("READY:YUYK-Uno (no display found: check SDA on A4 and SCL on A5)\n"));
 }
 
 void loop() {

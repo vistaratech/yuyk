@@ -1,8 +1,8 @@
-# PommAI for Arduino Uno
+# YUYK for Arduino Uno
 
-A web control panel for the PommAI desktop robot running on an **Arduino Uno**, connected to a computer by its USB cable. It has the same 52 animated faces, 37 reactions and 19 head gestures as the ESP32 robot.
+A web control panel for the YUYK desktop robot (PommAI) running on an **Arduino Uno**, connected to a computer by its USB cable. It has the same 52 animated faces, 37 reactions and 19 head gestures as the ESP32 robot.
 
-An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay in the page: it sends each frame over USB, and the Uno draws it on the OLED and moves the two servos. Without a computer the Uno shows its own blinking eyes.
+An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay in the page: it sends each frame over USB, and the Uno draws it on the OLED and moves the two servos. Without a computer the Uno shows its own eyes, which blink and glance around now and then.
 
 ## What is here
 
@@ -36,6 +36,7 @@ An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay i
    - Pick a **reaction** to show a face and its head movement for 8 seconds, after which the robot goes back to your face.
    - Drag on the **head pad** to aim the head, or play a **gesture**.
    - A tap on the robot's head shows the next face.
+   - **Auto** (on by default): left alone for 20 seconds, it does things by itself, such as reactions, little glances and new faces. From 10 pm to 7 am it is sleepy and much calmer. Use the page and it steps back. Switch it off under the robot's screen.
 
 | Key | Does |
 | :--- | :--- |
@@ -61,6 +62,7 @@ The page uses these. You can also type them in its *Console* tab, or in the Ardu
 | `SERVO:STATUS`, `SERVO:MEASURE` | Moves and touches so far; the pulses measured on pins 9 and 10 |
 | `G:NOD` or `G:2` | Play a head gesture |
 | `MOV:0`, `MOV:1` | Head movement off or on |
+| `AUTO:0`, `AUTO:1` | The Uno's own glances off or on, while the page is not driving it |
 | `IDLE`, `CLS` | Show its own eyes, or clear the screen |
 
 To draw on the screen, the page sends `0x01`, a page number from 0 to 7, and 128 bytes. Each page is 8 rows, one byte per column, with the top row in bit 0. The Uno answers `K` when it is ready for the next one. When its head is touched, it sends `EVENT:TOUCH:TAP` or `EVENT:TOUCH:LONG`.

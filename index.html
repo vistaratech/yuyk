@@ -6,12 +6,12 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c0c10" media="(prefers-color-scheme: dark)">
-<title>PommAI Uno</title>
+<title>YUYK</title>
 <!-- uno/index.html is made from this file by uno/build.py: edit this one, then run the script. -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff6a13'/%3E%3Crect x='10' y='10' width='44' height='36' rx='9' fill='%23fff'/%3E%3Crect x='16' y='16' width='32' height='24' rx='4' fill='%2316161a'/%3E%3Ccircle cx='25' cy='26' r='3.6' fill='%23fff'/%3E%3Ccircle cx='39' cy='26' r='3.6' fill='%23fff'/%3E%3Cpath d='M27 33q5 4 10 0' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='22' y='49' width='20' height='6' rx='3' fill='%23fff'/%3E%3C/svg%3E">
 <script>
   // Theme before the first paint: auto, light or dark, remembered on this device.
-  try { const t = localStorage.getItem('pommai-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* private window */ }
+  try { const t = localStorage.getItem('yuyk-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* private window */ }
 </script>
 <style>
 :root{
@@ -99,6 +99,10 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .stats b{color:var(--text);font-weight:650}
 .controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
 .controls .btn{padding:8px 6px;white-space:nowrap}
+.autorow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);cursor:pointer}
+.autorow b{display:block;font-size:.92rem}
+.autorow small{display:block;color:var(--muted);font-size:.8rem}
+.autorow.on small{color:var(--accent-text)}
 
 /* ---------------------------------------------------------------- head */
 .headcard .row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -211,7 +215,7 @@ kbd{font:600 .74rem ui-monospace,Consolas,monospace;border:1px solid var(--line-
 
 <header class="top">
   <div class="top-in">
-    <div class="brand"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff6a13'/%3E%3Crect x='10' y='10' width='44' height='36' rx='9' fill='%23fff'/%3E%3Crect x='16' y='16' width='32' height='24' rx='4' fill='%2316161a'/%3E%3Ccircle cx='25' cy='26' r='3.6' fill='%23fff'/%3E%3Ccircle cx='39' cy='26' r='3.6' fill='%23fff'/%3E%3Cpath d='M27 33q5 4 10 0' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='22' y='49' width='20' height='6' rx='3' fill='%23fff'/%3E%3C/svg%3E">PommAI <small>UNO</small></div>
+    <div class="brand"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff6a13'/%3E%3Crect x='10' y='10' width='44' height='36' rx='9' fill='%23fff'/%3E%3Crect x='16' y='16' width='32' height='24' rx='4' fill='%2316161a'/%3E%3Ccircle cx='25' cy='26' r='3.6' fill='%23fff'/%3E%3Ccircle cx='39' cy='26' r='3.6' fill='%23fff'/%3E%3Cpath d='M27 33q5 4 10 0' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='22' y='49' width='20' height='6' rx='3' fill='%23fff'/%3E%3C/svg%3E">YUYK <small>UNO</small></div>
     <span class="spacer"></span>
     <span class="conn" id="conn"><i class="dot" id="connDot"></i><span id="connText">Not connected</span></span>
     <button class="iconbtn" type="button" id="btnTheme" aria-label="Theme"></button>
@@ -233,6 +237,7 @@ kbd{font:600 .74rem ui-monospace,Consolas,monospace;border:1px solid var(--line-
         <button class="btn" type="button" id="btnEyes"></button>
         <button class="btn" type="button" id="btnSurprise"></button>
       </div>
+      <label class="autorow" id="autoRow"><span><b>Auto</b><small id="autoNote"></small></span><span class="switch"><input type="checkbox" id="auto"></span></label>
     </section>
 
     <section class="card pad16 headcard" aria-label="Head">
@@ -329,7 +334,27 @@ kbd{font:600 .74rem ui-monospace,Consolas,monospace;border:1px solid var(--line-
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Timers in a worker keep their pace when the page is in a background tab; the page's own
+// slow down to once a second or less. The worker is used once it has answered.
+let workerOk = false, sleepId = 0;
+const sleeps = new Map();
+const timerWorker = (() => {
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['onmessage=(e)=>setTimeout(()=>postMessage(e.data.id),e.data.ms)'], { type: 'text/javascript' })));
+    w.onmessage = (e) => { if (e.data === 0) { workerOk = true; return; } const done = sleeps.get(e.data); sleeps.delete(e.data); if (done) done(); };
+    w.onerror = () => { workerOk = false; };
+    w.postMessage({ id: 0, ms: 0 });
+    return w;
+  } catch (e) { return null; }
+})();
+function sleep(ms) {
+  return new Promise((resolve) => {
+    if (!workerOk) { setTimeout(resolve, ms); return; }
+    const id = ++sleepId;
+    sleeps.set(id, resolve);
+    timerWorker.postMessage({ id, ms });
+  });
+}
 const BAUD = 250000;           // as in pommai_uno.ino
 const REACTION_MS = 8000;      // as on the ESP32 robot
 const PAN_LIMIT = 60, TILT_LIMIT = 25;
@@ -367,7 +392,7 @@ let theme = document.documentElement.dataset.theme || 'auto';
 function applyTheme() {
   if (theme === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem('pommai-theme', theme); } catch (e) { /* private window */ }
+  try { localStorage.setItem('yuyk-theme', theme); } catch (e) { /* private window */ }
   $('btnTheme').innerHTML = icon({ auto: 'auto', light: 'sun', dark: 'moon' }[theme]);
   $('btnTheme').setAttribute('aria-label', `Theme: ${theme}. Change it`);
   $('btnTheme').title = { auto: 'Theme: same as the device', light: 'Theme: light', dark: 'Theme: dark' }[theme];
@@ -480,7 +505,7 @@ function onLine(l) {
   }
   if (/^OK:SERVO:-?\d/.test(l)) return;   // replies to head positions
   log(l, l.startsWith('EVENT:') ? 'ev' : l.startsWith('ERR') ? 'er' : '');
-  if (l === 'EVENT:TOUCH:TAP') { nextFace(); return; }
+  if (l === 'EVENT:TOUCH:TAP') { userDid(); nextFace(); return; }
   if (l === 'EVENT:TOUCH:LONG') { toast('Long press on the head', 'info'); return; }
   const i = watchers.findIndex((w) => w.re.test(l));
   if (i >= 0) { const [w] = watchers.splice(i, 1); clearTimeout(w.timer); w.resolve(l); }
@@ -536,6 +561,7 @@ async function connect() {
   else toast('Connected to the Uno', 'good');
   lastSent.fill(null);
   sendLine('MOV:' + ($('mov').checked ? 1 : 0));
+  sendLine('AUTO:' + (autoOn ? 1 : 0));
   refresh();
   if (current) show(current, { gesture: false, note: label });
 }
@@ -613,7 +639,7 @@ function pick(face) {
   reactionTimer = 0;
   show(face);
 }
-function react(r) {
+function react(r, auto = false) {
   const face = byFile.get(r.face);
   if (!reactionTimer) baseFace = current;   // the face to go back to
   clearTimeout(reactionTimer);
@@ -622,7 +648,7 @@ function react(r) {
     if (baseFace) show(baseFace, { gesture: false });
     else ownEyes();
   }, REACTION_MS);
-  show(face, { note: 'Reaction · ' + cap(r.name) });
+  show(face, { note: (auto ? 'Auto · ' : '') + 'Reaction · ' + cap(r.name) });
 }
 function nextFace() {   // a tap on the head, as on the ESP32: the next face, with its movement
   const list = visibleFaces().length ? visibleFaces() : faces;
@@ -630,6 +656,47 @@ function nextFace() {   // a tap on the head, as on the ESP32: the next face, wi
   pick(list[(i + 1) % list.length]);
 }
 function surprise() { react(DATA.reactions[Math.floor(Math.random() * DATA.reactions.length)]); }
+
+// ------------------------------------------------------------------ Auto: does things by itself when left alone
+// After IDLE_MS with nobody using the page: a reaction now and then, little glances and new
+// resting faces, as the ESP32 robot does; sleepy and much calmer from 10 pm to 7 am.
+const IDLE_MS = 20000;
+let autoOn = true, autoActive = false, lastUser = Date.now();
+try { autoOn = localStorage.getItem('yuyk-auto') !== '0'; } catch (e) { /* stays on */ }
+const MOODS = [['happy', 3], ['wink', 2], ['cute', 2], ['love', 2], ['excited', 2], ['thinking', 2], ['peek', 2], ['starry', 1], ['yes', 1],
+  ['dance', 1], ['laugh', 1], ['scan', 1], ['cool', 1], ['shy', 1], ['smug', 1], ['confused', 1], ['heartbeat', 1], ['eyeroll', 1],
+  ['suspicious', 1], ['wave', 1], ['hello', 1]];
+const NIGHT = [['sleepy', 3], ['yawn', 2]];
+const RESTING = faces.filter((f) => f.kind === 'emotion' || f.kind === 'eye');
+const reactionByName = new Map(DATA.reactions.map((r) => [r.name, r]));
+const GLANCE = GESTURES.findIndex((g) => g.name === 'GLANCE');
+const isNight = () => { const h = new Date().getHours(); return h >= 22 || h < 7; };
+function weighted(list) {
+  let x = Math.random() * list.reduce((a, [, w]) => a + w, 0);
+  for (const [name, w] of list) { if ((x -= w) < 0) return name; }
+  return list[0][0];
+}
+function userDid() {   // the person is using it: Auto steps back until they leave it again
+  lastUser = Date.now();
+  if (autoActive) { autoActive = false; refresh(); }
+}
+function autoStep() {
+  autoActive = true;
+  const roll = Math.random();
+  if (isNight()) { react(reactionByName.get(weighted(NIGHT)), true); return; }
+  if (roll < 0.45) { react(reactionByName.get(weighted(MOODS)), true); return; }
+  // A glance, same face. The Uno's own eyes glance by themselves, so only while a face shows.
+  if (roll < 0.75 && current && port && $('mov').checked && GLANCE >= 0) { sendLine('G:' + GLANCE); refresh(); return; }
+  const f = RESTING[Math.floor(Math.random() * RESTING.length)];
+  show(f, { note: 'Auto · ' + describe(f) });
+}
+async function autoLoop() {
+  for (;;) {
+    await sleep(isNight() ? 40000 + Math.random() * 40000 : 12000 + Math.random() * 14000);
+    if (!autoOn || paused || reactionTimer || Date.now() - lastUser < IDLE_MS) continue;
+    autoStep();
+  }
+}
 function ownEyes() {
   token++;
   current = null;
@@ -655,9 +722,12 @@ function refresh() {
   setBtn('btnConnect', on ? 'unplug' : 'plug', on ? 'Disconnect' : 'Connect');
   $('start').hidden = on;
   $('nowName').textContent = current ? current.name : 'Own eyes';
-  $('nowNote').textContent = current
-    ? (label || ((current.gesture >= 0 ? gestureName(current.gesture) + ' movement' : 'No movement') + ' · ' + kindName(current.kind)))
-    : on ? 'The Uno draws these and blinks now and then' : 'Pick a face or a reaction';
+  $('nowNote').textContent = current ? (label || describe(current))
+    : on ? 'The Uno draws these and glances around now and then' : 'Pick a face or a reaction';
+  $('auto').checked = autoOn;
+  $('autoRow').classList.toggle('on', autoOn && autoActive);
+  $('autoNote').textContent = !autoOn ? 'Off: it does only what you pick'
+    : autoActive ? 'Doing things by itself. Tap anything to take over' : 'Does things by itself when you leave it for 20 seconds';
   const mode = !on ? 'preview' : paused ? 'paused' : 'live';
   $('badge').className = 'badge ' + mode;
   $('badge').lastElementChild.textContent = { preview: 'PREVIEW', paused: 'PAUSED', live: 'LIVE' }[mode];
@@ -668,6 +738,8 @@ function refresh() {
   document.querySelectorAll('#reactions .tile').forEach((t) => t.setAttribute('aria-current', String(inReaction && !!current && t.dataset.file === current.file)));
   $('pad').classList.toggle('off', !$('mov').checked);
 }
+
+const describe = (f) => (f.gesture >= 0 ? gestureName(f.gesture) + ' movement' : 'No movement') + ' · ' + kindName(f.kind);
 
 // ------------------------------------------------------------------ views
 const wide = matchMedia('(min-width: 900px)');
@@ -706,9 +778,9 @@ function filterFaces() {
   $('noFaces').hidden = shown.size > 0;
 }
 function build() {
-  faces.forEach((f) => $('faces').append(tile(f, f.name, kindName(f.kind), () => pick(f))));
+  faces.forEach((f) => $('faces').append(tile(f, f.name, kindName(f.kind), () => { userDid(); pick(f); })));
   DATA.reactions.forEach((r) => {
-    $('reactions').append(tile(byFile.get(r.face), cap(r.name), r.gesture >= 0 ? gestureName(r.gesture) : 'Still', () => react(r)));
+    $('reactions').append(tile(byFile.get(r.face), cap(r.name), r.gesture >= 0 ? gestureName(r.gesture) : 'Still', () => { userDid(); react(r); }));
   });
   GESTURES.forEach((g, i) => {
     const b = document.createElement('button');
@@ -717,6 +789,7 @@ function build() {
     const ms = g.keys.reduce((a, k) => a + k[2], 0);
     b.innerHTML = spark(g.keys) + `<div class="meta"><span class="name">${cap(g.name)}</span><span class="tag">${(ms / 1000).toFixed(1)} s</span></div>`;
     b.onclick = () => {
+      userDid();
       if (!need()) return;
       if (!$('mov').checked) { toast('Head movement is off.', 'info'); return; }
       sendLine('G:' + i);
@@ -837,6 +910,7 @@ function padAt(e) {
 }
 let dragging = false;
 pad.addEventListener('pointerdown', (e) => {
+  userDid();
   if (!$('mov').checked) { toast('Head movement is off.', 'info'); return; }
   need();
   dragging = true;
@@ -873,13 +947,21 @@ function toast(text, kind = 'info') {
 
 // ------------------------------------------------------------------ wiring up
 $('btnConnect').onclick = connect;
-$('btnPause').onclick = togglePause;
-$('btnEyes').onclick = () => { clearTimeout(reactionTimer); reactionTimer = 0; ownEyes(); };
-$('btnSurprise').onclick = surprise;
-$('btnCenter').onclick = () => aim(0, 0);
-$('btnTest').onclick = () => { if (need()) sendLine('SERVO:TEST'); };
-$('btnRelax').onclick = () => { if (need()) sendLine('SERVO:RELAX'); };
-$('mov').onchange = () => { sendLine('MOV:' + ($('mov').checked ? 1 : 0)); refresh(); };
+$('btnPause').onclick = () => { userDid(); togglePause(); };
+$('btnEyes').onclick = () => { userDid(); clearTimeout(reactionTimer); reactionTimer = 0; ownEyes(); };
+$('btnSurprise').onclick = () => { userDid(); surprise(); };
+$('btnCenter').onclick = () => { userDid(); aim(0, 0); };
+$('btnTest').onclick = () => { userDid(); if (need()) sendLine('SERVO:TEST'); };
+$('btnRelax').onclick = () => { userDid(); if (need()) sendLine('SERVO:RELAX'); };
+$('mov').onchange = () => { userDid(); sendLine('MOV:' + ($('mov').checked ? 1 : 0)); refresh(); };
+$('auto').onchange = () => {
+  autoOn = $('auto').checked;
+  try { localStorage.setItem('yuyk-auto', autoOn ? '1' : '0'); } catch (e) { /* private window */ }
+  sendLine('AUTO:' + (autoOn ? 1 : 0));   // the Uno's own glances, when the page is not driving it
+  userDid();
+  toast(autoOn ? 'Auto on: it does things by itself when you leave it' : 'Auto off: it does only what you pick', 'info');
+  refresh();
+};
 $('btnMeasure').onclick = async () => {
   if (!need()) return;
   const out = $('measure');
@@ -904,6 +986,7 @@ $('sendForm').onsubmit = (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
+  userDid();
   if (k === '/') { e.preventDefault(); setView('faces'); $('search').focus(); }
   else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); togglePause(); }
   else if (k === 'ArrowLeft') { e.preventDefault(); aim(panT - 5, tiltT); }
@@ -921,6 +1004,7 @@ build();
 setView('faces');
 refresh();
 requestAnimationFrame(animate);
+autoLoop();
 </script>
 </body>
 </html>
