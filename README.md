@@ -46,7 +46,7 @@ An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay i
 | R | A surprise reaction |
 | / | Search the faces |
 
-The page also works when hosted on an `https` site, such as GitHub Pages: USB access needs Chrome or Edge on a computer.
+The page works on phones too, with a bottom bar for Faces, Reactions, Head and Console, and has a light, dark or automatic theme (the button beside **Connect**). It works when hosted on an `https` site such as GitHub Pages. Connecting to the Uno needs a browser that can use USB devices, which means Chrome or Edge on a computer; on a phone you can look through every face, reaction and gesture.
 
 ## Commands
 
