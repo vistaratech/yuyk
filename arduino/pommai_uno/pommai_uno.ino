@@ -13,11 +13,12 @@
 //    Tilt servo signal          D10   } ground shared with the Uno
 //    Touch sensor TTP223 OUT    D2    (VCC 5V, GND)
 //
-//  USB serial, 250000 baud, lines ending in a newline:
+//  USB serial, 500000 baud, lines ending in a newline:
 //    PING  INFO  SCAN  IDLE  CLS  MOV:0|1  AUTO:0|1  G:<gesture name or number>
 //    SERVO:<pan>,<tilt>  SERVO:<pan>  SERVO:CENTER  SERVO:TEST  SERVO:RELAX
 //    SERVO:STATUS  SERVO:MEASURE
 //    0x01 <page 0-7> <128 bytes>   one page (8 rows) of the screen; answered "K"
+//    0x02 <page> <first column> <count> <count bytes>   part of a page; answered "K"
 //  Events it sends: EVENT:TOUCH:TAP, EVENT:TOUCH:LONG
 // ==========================================================================
 
@@ -31,7 +32,7 @@
 #define TILT_PIN       10
 #define TOUCH_PIN      2
 #define OLED_FLIP      0      // 1 if the picture is upside down
-#define BAUD           250000
+#define BAUD           500000   // exact on a 16 MHz Uno; the page uses the same
 
 #define PAN_LIMIT      60     // furthest turn each way, degrees
 #define TILT_LIMIT     25     // furthest tilt up and down; keeps the head off the base
@@ -114,20 +115,24 @@ static void i2cScan() {
     Serial.print('\n');
 }
 
-// One page: 8 rows, 128 columns, one byte per column, top row in bit 0.
-static void oledPage(uint8_t page, const uint8_t *data) {
+// Part of a page: 8 rows, columns first .. first + count - 1, one byte per column,
+// top row in bit 0.
+static void oledColumns(uint8_t page, uint8_t first, uint8_t count, const uint8_t *data) {
     Wire.beginTransmission(oledAddr);
     Wire.write(0x00);
-    Wire.write(0x21); Wire.write(0); Wire.write(127);     // columns 0-127
-    Wire.write(0x22); Wire.write(page); Wire.write(page); // this page only
+    Wire.write(0x21); Wire.write(first); Wire.write(first + count - 1);
+    Wire.write(0x22); Wire.write(page); Wire.write(page);
     Wire.endTransmission();
-    for (uint8_t i = 0; i < 128; i += 16) {               // the Wire buffer holds 32 bytes
+    for (uint8_t i = 0; i < count; i += 16) {             // the Wire buffer holds 32 bytes
+        const uint8_t n = count - i < 16 ? count - i : 16;
         Wire.beginTransmission(oledAddr);
         Wire.write(0x40);   // data follows
-        Wire.write(data + i, 16);
+        Wire.write(data + i, n);
         Wire.endTransmission();
     }
 }
+
+static void oledPage(uint8_t page, const uint8_t *data) { oledColumns(page, 0, 128, data); }
 
 static void oledClear() {
     memset(pageBuf, 0, sizeof(pageBuf));
@@ -435,7 +440,7 @@ static void handleLine(char *s) {
     if (!strcasecmp_P(s, PSTR("PING"))) {
         Serial.print(F("PONG:YUYK-Uno\n"));
     } else if (!strcasecmp_P(s, PSTR("INFO"))) {
-        Serial.print(F("INFO:NAME=YUYK-Uno;VER=1.1.0;UP="));
+        Serial.print(F("INFO:NAME=YUYK-Uno;VER=1.2.0;UP="));
         Serial.print(millis() / 1000);
         Serial.print(F(";HEAP="));
         Serial.print(freeRam());
@@ -487,6 +492,20 @@ static void readPage() {
     Serial.print(F("K\n"));   // ready for the next one
 }
 
+// Part of a page: page number, first column, count, then that many bytes. Only what
+// changed is sent, so a blink or a moving eye costs a few bytes instead of a page.
+static void readColumns() {
+    uint8_t head[3];
+    if (Serial.readBytes(head, 3) != 3 || head[0] > 7 || head[2] == 0 || head[1] + head[2] > 128 ||
+        Serial.readBytes(pageBuf, head[2]) != head[2]) {
+        Serial.print(F("ERR:PAGE\n"));
+        return;
+    }
+    idleMode = false;
+    if (oledOk) oledColumns(head[0], head[1], head[2], pageBuf);
+    Serial.print(F("K\n"));
+}
+
 // ---------------------------------------------------------------- setup and loop
 void setup() {
     Serial.begin(BAUD);
@@ -506,9 +525,9 @@ void setup() {
 
 void loop() {
     while (Serial.available()) {
-        if (lineLen == 0 && Serial.peek() == 0x01) {
-            Serial.read();
-            readPage();
+        if (lineLen == 0 && (Serial.peek() == 0x01 || Serial.peek() == 0x02)) {
+            if (Serial.read() == 0x01) readPage();
+            else readColumns();
             continue;
         }
         const char c = Serial.read();

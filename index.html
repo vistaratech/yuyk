@@ -355,7 +355,7 @@ function sleep(ms) {
     timerWorker.postMessage({ id, ms });
   });
 }
-const BAUD = 250000;           // as in pommai_uno.ino
+const BAUD = 500000;           // as in pommai_uno.ino
 const REACTION_MS = 8000;      // as on the ESP32 robot
 const PAN_LIMIT = 60, TILT_LIMIT = 25;
 
@@ -488,12 +488,19 @@ async function ask(cmd, re, ms = 1500) {
   await sendLine(cmd);
   return p;
 }
-function sendPage(page, bytes) {
+// Sends columns first .. first + bytes.length - 1 of a page; the Uno answers K when done.
+function sendPage(page, bytes, first = 0) {
   return new Promise((resolve) => {
     const w = { resolve, timer: setTimeout(() => { kWaiters.splice(kWaiters.indexOf(w), 1); resolve(false); }, 500) };
     kWaiters.push(w);
-    const pkt = new Uint8Array(130);
-    pkt[0] = 1; pkt[1] = page; pkt.set(bytes, 2);
+    let pkt;
+    if (first === 0 && bytes.length === 128) {
+      pkt = new Uint8Array(130);
+      pkt[0] = 1; pkt[1] = page; pkt.set(bytes, 2);
+    } else {
+      pkt = new Uint8Array(4 + bytes.length);
+      pkt[0] = 2; pkt[1] = page; pkt[2] = first; pkt[3] = bytes.length; pkt.set(bytes, 4);
+    }
     write(pkt).catch(() => resolve(false));
   });
 }
@@ -600,8 +607,13 @@ async function sendFrame(pages) {
   for (let p = 0; p < 8; p++) {
     const slice = pages.subarray(p * 128, p * 128 + 128);
     const was = lastSent[p];
-    if (was && was.every((v, i) => v === slice[i])) continue;   // only the pages that changed
-    if (await sendPage(p, slice)) lastSent[p] = slice;
+    let first = 0, last = 127;
+    if (was) {   // only the columns that changed, so small changes go quickly
+      while (first < 128 && was[first] === slice[first]) first++;
+      if (first === 128) continue;
+      while (was[last] === slice[last]) last--;
+    }
+    if (await sendPage(p, slice.subarray(first, last + 1), first)) lastSent[p] = slice;
     else lastSent.fill(null);   // lost track: send everything next time
   }
 }
@@ -613,6 +625,7 @@ async function stream(face, tok) {
       if (tok !== token || !port) return;
       const start = performance.now();
       await sendFrame(f.pages[i]);
+      shownIndex = i;   // the head follows the frame that is on the screen
       count++;
       if (performance.now() - since > 1000) {
         $('mFps').textContent = (count * 1000 / (performance.now() - since)).toFixed(1);
@@ -624,13 +637,104 @@ async function stream(face, tok) {
     if (f.pages.length === 1) return;   // a still face: once is enough
   }
 }
+// ------------------------------------------------------------------ head motion that matches the face
+// The head holds a pose that suits the emotion, follows what moves on the screen (eyes that
+// look to a side, a nodding or shaking face, a scanner bar) frame by frame, and for faces
+// that hardly move adds a gentle motion of its own. Columns: start of the face's file name,
+// turn, tilt, how strongly it follows the screen, its own motion.
+const POSES = [
+  ['emotion_happy', 0, 6, 1, 'bounce'], ['emotion_excited', 0, 8, 1.2, 'bounce'], ['emotion_laughing', 0, 6, 1, 'laugh'],
+  ['emotion_star_eyes', 0, 8, 1, 'bounce'], ['Hello', 0, 4, 1, 'wave'], ['action_wave', 0, 4, 1, 'wave'],
+  ['emotion_love', 0, 5, 0.8, 'sway'], ['emotion_blush', -8, -2, 0.8, 'sway'], ['emotion_uwu', 0, 4, 0.8, 'sway'],
+  ['emotion_cool', 6, 3, 0.8, 'sway'], ['emotion_sad', 0, -14, 0.5, 'droop'], ['emotion_crying', 0, -12, 0.5, 'sob'],
+  ['emotion_sleepy', 0, -16, 0.4, 'droop'], ['emotion_angry', 0, -6, 0.8, 'tremble'], ['emotion_pout', -14, -4, 0.6, null],
+  ['emotion_smug', 12, 6, 0.6, null], ['emotion_thinking', 18, 10, 0.6, null], ['emotion_confused', 0, 4, 0.6, 'wonder'],
+  ['emotion_shocked', 0, 16, 0.8, null], ['emotion_dizzy', 0, 0, 0.5, 'circle'], ['effect_rotate', 0, 0, 0.3, 'circle'],
+  ['action_roll_eyes', 0, 6, 2.6, null], ['action_nod', 0, 0, 1.6, null], ['action_shake', 0, 0, 1.6, null],
+  ['action_equalizer', 0, 0, 0.6, 'bounce'], ['eye_', 0, 0, 2.6, null], ['cyber_glitch', 0, 0, 0.6, 'tremble'],
+  ['cyber_', 0, 0, 1.2, null], ['game_', 0, 0, 1, null],
+];
+const MOTION_LABEL = { bounce: 'Bounces along', laugh: 'Laughs along', wave: 'Waves along', sway: 'Sways', droop: 'Head down',
+  sob: 'Sobs', tremble: 'Trembles', wonder: 'Wonders side to side', circle: 'Goes round' };
+function poseOf(file) {
+  const p = POSES.find(([start]) => file.startsWith(start));
+  return p ? { pan: p[1], tilt: p[2], follow: p[3], own: p[4] } : { pan: 0, tilt: 0, follow: 1, own: null };
+}
+// Where the lit pixels sit in each frame, against the face's average: the head follows that.
+function trackOf(face) {
+  const f = load(face);
+  if (f.track) return f.track;
+  const pts = f.raw.map((fr) => {
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < 8192; i++) {
+      if (((fr[i >> 3] >> (7 - (i & 7))) & 1) === 0) { sx += i & 127; sy += i >> 7; n++; }
+    }
+    return n ? [sx / n, sy / n] : null;
+  });
+  const ok = pts.filter(Boolean);
+  const mx = ok.reduce((a, q) => a + q[0], 0) / (ok.length || 1), my = ok.reduce((a, q) => a + q[1], 0) / (ok.length || 1);
+  const k = poseOf(face.file).follow;
+  let track = pts.map((q) => (q ? [(q[0] - mx) * 0.8 * k, (my - q[1]) * 0.9 * k] : [0, 0]));
+  const maxP = Math.max(1, ...track.map((t) => Math.abs(t[0]))), maxT = Math.max(1, ...track.map((t) => Math.abs(t[1])));
+  const scale = Math.min(1, 32 / maxP, 15 / maxT);   // big movements on screen stay within reach
+  track = track.map(([a, b]) => [a * scale, b * scale]);
+  f.track = track;
+  return track;
+}
+function ownMotion(kind, t, total) {   // [turn, tilt] at t ms, about one cycle a second
+  const cycles = Math.max(1, Math.round(total / 1100)), ph = 2 * Math.PI * cycles * ((t % total) / total);
+  switch (kind) {
+    case 'bounce': return [0, 4 * Math.sin(ph)];
+    case 'laugh': return [2 * Math.sin(ph), 3 * Math.sin(2 * ph)];
+    case 'wave': return [10 * Math.sin(ph), 0];
+    case 'sway': return [8 * Math.sin(ph), 2 * Math.sin(2 * ph)];
+    case 'droop': return [3 * Math.sin(ph / 2), 2 * Math.sin(ph)];
+    case 'sob': return [0, 3 * Math.sin(3 * ph)];
+    case 'tremble': return [3 * Math.sin(6 * ph), 0];
+    case 'wonder': return [12 * Math.sin(ph / 2), 3 * Math.cos(ph / 2)];
+    case 'circle': return [12 * Math.sin(ph), 7 * Math.cos(ph)];
+    default: return [0, 0];
+  }
+}
+let shownIndex = 0, faceStart = 0, lastPose = '', holdUntil = 0;
+const holdHead = (ms) => { holdUntil = Date.now() + ms; };   // the person moved the head, or a gesture plays
+async function motionLoop() {
+  for (;;) {
+    await sleep(80);
+    if (!current || paused || !$('mov').checked || Date.now() < holdUntil) continue;
+    const pose = poseOf(current.file), track = trackOf(current), f = load(current);
+    const i = port ? shownIndex : frameAt(current, performance.now());   // on the Uno, or in the preview
+    const [fp, ft] = track[Math.min(i, track.length - 1)] || [0, 0];
+    const [op, ot] = ownMotion(pose.own, performance.now() - faceStart, f.total);
+    const pan = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, pose.pan + fp + op)));
+    const tilt = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, pose.tilt + ft + ot)));
+    showAim(pan, tilt);
+    const c = `SERVO:${pan},${tilt}`;
+    if (port && c !== lastPose) { lastPose = c; sendLine(c); }
+  }
+}
+function motionName(face) {   // what the head does with this face, in a few words
+  const pose = poseOf(face.file);
+  if (MOTION_LABEL[pose.own]) return MOTION_LABEL[pose.own];
+  const tr = trackOf(face);
+  const p = Math.max(...tr.map((t) => Math.abs(t[0]))), t = Math.max(...tr.map((q) => Math.abs(q[1])));
+  if (face.file.startsWith('eye_') || face.file.startsWith('action_roll_eyes')) return 'Follows the eyes';
+  if (t >= 5 && t > p) return 'Nods with it';
+  if (p >= 5) return 'Turns with it';
+  if (pose.tilt <= -8) return 'Head down';
+  if (pose.pan) return 'Looks to the side';
+  if (pose.tilt >= 8) return 'Looks up';
+  return 'Stays still';
+}
+
 let reactionTimer = 0, baseFace = null;
 function show(face, { gesture = true, note = '' } = {}) {
   token++;
   paused = false;
   current = face;
   label = note;
-  if (port && gesture && face.gesture >= 0 && $('mov').checked) sendLine('G:' + face.gesture);
+  shownIndex = 0;
+  faceStart = performance.now();
   if (port) stream(face, token);
   refresh();
 }
@@ -669,7 +773,6 @@ const MOODS = [['happy', 3], ['wink', 2], ['cute', 2], ['love', 2], ['excited', 
 const NIGHT = [['sleepy', 3], ['yawn', 2]];
 const RESTING = faces.filter((f) => f.kind === 'emotion' || f.kind === 'eye');
 const reactionByName = new Map(DATA.reactions.map((r) => [r.name, r]));
-const GLANCE = GESTURES.findIndex((g) => g.name === 'GLANCE');
 const isNight = () => { const h = new Date().getHours(); return h >= 22 || h < 7; };
 function weighted(list) {
   let x = Math.random() * list.reduce((a, [, w]) => a + w, 0);
@@ -684,9 +787,7 @@ function autoStep() {
   autoActive = true;
   const roll = Math.random();
   if (isNight()) { react(reactionByName.get(weighted(NIGHT)), true); return; }
-  if (roll < 0.45) { react(reactionByName.get(weighted(MOODS)), true); return; }
-  // A glance, same face. The Uno's own eyes glance by themselves, so only while a face shows.
-  if (roll < 0.75 && current && port && $('mov').checked && GLANCE >= 0) { sendLine('G:' + GLANCE); refresh(); return; }
+  if (roll < 0.55) { react(reactionByName.get(weighted(MOODS)), true); return; }
   const f = RESTING[Math.floor(Math.random() * RESTING.length)];
   show(f, { note: 'Auto · ' + describe(f) });
 }
@@ -739,7 +840,7 @@ function refresh() {
   $('pad').classList.toggle('off', !$('mov').checked);
 }
 
-const describe = (f) => (f.gesture >= 0 ? gestureName(f.gesture) + ' movement' : 'No movement') + ' · ' + kindName(f.kind);
+const describe = (f) => motionName(f) + ' · ' + kindName(f.kind);
 
 // ------------------------------------------------------------------ views
 const wide = matchMedia('(min-width: 900px)');
@@ -780,7 +881,7 @@ function filterFaces() {
 function build() {
   faces.forEach((f) => $('faces').append(tile(f, f.name, kindName(f.kind), () => { userDid(); pick(f); })));
   DATA.reactions.forEach((r) => {
-    $('reactions').append(tile(byFile.get(r.face), cap(r.name), r.gesture >= 0 ? gestureName(r.gesture) : 'Still', () => { userDid(); react(r); }));
+    $('reactions').append(tile(byFile.get(r.face), cap(r.name), motionName(byFile.get(r.face)), () => { userDid(); react(r); }));
   });
   GESTURES.forEach((g, i) => {
     const b = document.createElement('button');
@@ -792,6 +893,7 @@ function build() {
       userDid();
       if (!need()) return;
       if (!$('mov').checked) { toast('Head movement is off.', 'info'); return; }
+      holdHead(ms + 400);   // let the gesture play before the face's motion carries on
       sendLine('G:' + i);
     };
     $('gestures').append(b);
@@ -882,13 +984,18 @@ function drawEyes(canvas, t) {   // a picture of the Uno's own eyes, blinking no
 // ------------------------------------------------------------------ head: the pad
 let panT = 0, tiltT = 0;
 let aimBusy = false, aimNext = null;
+function showAim(p, t) {   // where the head is pointed, on the pad and in the numbers
+  $('knob').style.left = (50 + p / PAN_LIMIT * 50) + '%';
+  $('knob').style.top = (50 - t / TILT_LIMIT * 50) + '%';
+  $('mPan').textContent = p + '°';
+  $('mTilt').textContent = t + '°';
+}
 async function aim(p, t) {
   panT = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, p)));
   tiltT = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, t)));
-  $('knob').style.left = (50 + panT / PAN_LIMIT * 50) + '%';
-  $('knob').style.top = (50 - tiltT / TILT_LIMIT * 50) + '%';
-  $('mPan').textContent = panT + '°';
-  $('mTilt').textContent = tiltT + '°';
+  holdHead(4000);   // the face's own motion waits while the person aims
+  lastPose = '';
+  showAim(panT, tiltT);
   if (!port || !$('mov').checked) return;
   aimNext = `SERVO:${panT},${tiltT}`;   // only the newest position goes out, without waiting for replies
   if (aimBusy) return;
@@ -951,8 +1058,8 @@ $('btnPause').onclick = () => { userDid(); togglePause(); };
 $('btnEyes').onclick = () => { userDid(); clearTimeout(reactionTimer); reactionTimer = 0; ownEyes(); };
 $('btnSurprise').onclick = () => { userDid(); surprise(); };
 $('btnCenter').onclick = () => { userDid(); aim(0, 0); };
-$('btnTest').onclick = () => { userDid(); if (need()) sendLine('SERVO:TEST'); };
-$('btnRelax').onclick = () => { userDid(); if (need()) sendLine('SERVO:RELAX'); };
+$('btnTest').onclick = () => { userDid(); if (need()) { holdHead(6500); sendLine('SERVO:TEST'); } };
+$('btnRelax').onclick = () => { userDid(); if (need()) { holdHead(4000); sendLine('SERVO:RELAX'); } };
 $('mov').onchange = () => { userDid(); sendLine('MOV:' + ($('mov').checked ? 1 : 0)); refresh(); };
 $('auto').onchange = () => {
   autoOn = $('auto').checked;
@@ -967,6 +1074,7 @@ $('btnMeasure').onclick = async () => {
   const out = $('measure');
   out.className = 'result';
   out.textContent = 'Measuring the pulses on pins 9 and 10…';
+  holdHead(2000);
   const r = await ask('SERVO:MEASURE', /^(OK:SERVO:MEASURE|ERR:)/, 3000);
   const m = r && r.match(/pan want (\d+) got (\d+), tilt want (\d+) got (\d+)/);
   const okPins = m && +m[2] > 0 && +m[4] > 0;
@@ -1005,6 +1113,7 @@ setView('faces');
 refresh();
 requestAnimationFrame(animate);
 autoLoop();
+motionLoop();
 </script>
 </body>
 </html>

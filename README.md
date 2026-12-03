@@ -32,7 +32,7 @@ An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay i
 1. Open `arduino/pommai_uno/pommai_uno.ino` in the Arduino IDE, choose **Tools → Board → Arduino Uno** and the Uno's port, and press **Upload**.
 2. Close the Serial Monitor, open `index.html` in Chrome or Edge, press **Connect**, and pick the Uno's port (often *USB-SERIAL CH340* or *Arduino Uno*).
 3. Then:
-   - Pick a **face** to show it; it stays until you pick another.
+   - Pick a **face** to show it; it stays until you pick another. The head moves with it: it follows what moves on the screen (a nodding face, eyes that look aside, a scanner bar) and holds a pose that suits the emotion, such as head down when sad or a small bounce when happy.
    - Pick a **reaction** to show a face and its head movement for 8 seconds, after which the robot goes back to your face.
    - Drag on the **head pad** to aim the head, or play a **gesture**.
    - A tap on the robot's head shows the next face.
@@ -51,7 +51,7 @@ The page works on phones too, with a bottom bar for Faces, Reactions, Head and C
 
 ## Commands
 
-The page uses these. You can also type them in its *Console* tab, or in the Arduino Serial Monitor at 250000 baud with a newline.
+The page uses these. You can also type them in its *Console* tab, or in the Arduino Serial Monitor at 500000 baud with a newline.
 
 | Command | Effect |
 | :--- | :--- |
@@ -65,7 +65,7 @@ The page uses these. You can also type them in its *Console* tab, or in the Ardu
 | `AUTO:0`, `AUTO:1` | The Uno's own glances off or on, while the page is not driving it |
 | `IDLE`, `CLS` | Show its own eyes, or clear the screen |
 
-To draw on the screen, the page sends `0x01`, a page number from 0 to 7, and 128 bytes. Each page is 8 rows, one byte per column, with the top row in bit 0. The Uno answers `K` when it is ready for the next one. When its head is touched, it sends `EVENT:TOUCH:TAP` or `EVENT:TOUCH:LONG`.
+To draw on the screen, the page sends `0x01`, a page number from 0 to 7, and 128 bytes. Each page is 8 rows, one byte per column, with the top row in bit 0. For only the columns that changed it sends `0x02`, the page, the first column, a count and that many bytes. The Uno answers `K` when it is ready for the next one. When its head is touched, it sends `EVENT:TOUCH:TAP` or `EVENT:TOUCH:LONG`.
 
 ## Where it comes from
 
