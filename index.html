@@ -287,7 +287,7 @@ kbd{font:600 .74rem ui-monospace,Consolas,monospace;border:1px solid var(--line-
     </div>
 
     <div data-panel="reactions">
-      <p class="lead">A face and its head movement for 8 seconds, then back to the face you picked.</p>
+      <p class="lead">The emotion plays through with its head movement, then the robot goes back to normal: the face you picked, or its own eyes with the head facing forward.</p>
       <div class="grid" id="reactions"></div>
     </div>
 
@@ -357,7 +357,7 @@ function sleep(ms) {
   });
 }
 const BAUD = 500000;           // as in pommai_uno.ino
-const REACTION_MS = 8000;      // as on the ESP32 robot
+const REACTION_MIN_MS = 2500, REACTION_MAX_MS = 6000;   // a reaction plays its emotion about twice, within these
 const PAN_LIMIT = 60, TILT_LIMIT = 25;
 
 // ------------------------------------------------------------------ icons
@@ -766,14 +766,19 @@ function pick(face) {
 }
 function react(r, auto = false) {
   const face = byFile.get(r.face);
-  if (!reactionTimer) baseFace = current;   // the face to go back to
+  if (!reactionTimer) baseFace = current;   // the normal state: the face picked before, or the robot's own eyes
   clearTimeout(reactionTimer);
-  reactionTimer = setTimeout(() => {
-    reactionTimer = 0;
-    if (baseFace) show(baseFace, { gesture: false });
-    else ownEyes();
-  }, REACTION_MS);
+  // The emotion plays through about twice, then the robot goes back to normal.
+  const ms = Math.min(REACTION_MAX_MS, Math.max(REACTION_MIN_MS, 2 * load(face).total));
+  reactionTimer = setTimeout(backToNormal, ms);
   show(face, { note: (auto ? 'Auto · ' : '') + 'Reaction · ' + cap(r.name) });
+  // With the head not following the face, the reaction still gets its own head gesture.
+  if (port && $('mov').checked && !$('follow').checked && r.gesture >= 0) sendLine('G:' + r.gesture);
+}
+function backToNormal() {
+  reactionTimer = 0;
+  if (baseFace) show(baseFace, { gesture: false });   // the head takes that face's pose again
+  else ownEyes();
 }
 function nextFace() {   // a tap on the head, as on the ESP32: the next face, with its movement
   const list = visibleFaces().length ? visibleFaces() : faces;
@@ -826,6 +831,9 @@ function ownEyes() {
   label = '';
   lastSent.fill(null);
   sendLine('IDLE');
+  if ($('mov').checked) sendLine('M:0,0');   // normal: the head faces forward again
+  lastSentPose = [0, 0];
+  showAim(0, 0);
   $('mFps').textContent = '–';
   refresh();
 }

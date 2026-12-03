@@ -37,7 +37,7 @@ An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay i
 2. Close the Serial Monitor, open `index.html` in Chrome or Edge, press **Connect**, and pick the Uno's port (often *USB-SERIAL CH340* or *Arduino Uno*).
 3. Then:
    - Pick a **face** to show it; it stays until you pick another. The head moves with it: it follows what moves on the screen (a nodding face, eyes that look aside, a scanner bar) and holds a pose that suits the emotion, such as head down when sad or a small bounce when happy.
-   - Pick a **reaction** to show a face and its head movement for 8 seconds, after which the robot goes back to your face.
+   - Pick a **reaction**: its emotion plays through about twice (2.5 to 6 seconds) with its head movement. Then the robot goes back to normal: the face you picked before, or its own eyes with the head facing forward.
    - Drag on the **head pad** to aim the head, or play a **gesture**.
    - A tap on the robot's head shows the next face.
    - **Auto** (on by default): left alone for 20 seconds, it does things by itself, such as reactions, little glances and new faces. From 10 pm to 7 am it is sleepy and much calmer. Use the page and it steps back. Switch it off under the robot's screen.
