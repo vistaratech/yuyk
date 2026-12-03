@@ -25,6 +25,10 @@ An Uno has only 32 KB of storage and the faces take about 870 KB, so they stay i
   - For a quick test, the servos can run from the Uno's 5V.
   - For everyday use, give them their own **5 V, 2 A** supply and join its − to the Uno's GND.
   - Put a 470 µF capacitor across the servo 5 V and ground.
+- **If the picture freezes after a few seconds of head movement**, the display lost power or contact for a moment. Usually its wires flex as the head moves, or the servos pull the 5 V down. The Uno re-sends the display's settings every second, keeps looking for a display that stopped answering, and the page redraws the whole screen every 2 seconds, so the picture comes back by itself. To stop it happening:
+  - Solder the display's wires, or use firm female jumpers, and leave them slack enough for the head to turn.
+  - Give the servos their own 5 V supply, with its ground joined to the Uno.
+  - Or switch off **Moves with the face** under *Head*.
 - **OLED:** the Uno finds it at address 0x3C or 0x3D. If the screen stays dark, send `SCAN`: `I2C:none` means the display's wires or power are not connected.
 
 ## Use it
@@ -61,11 +65,12 @@ The page uses these. You can also type them in its *Console* tab, or in the Ardu
 | `SERVO:CENTER`, `SERVO:TEST`, `SERVO:RELAX` | Face forward, move each axis alone, or stop the signal |
 | `SERVO:STATUS`, `SERVO:MEASURE` | Moves and touches so far; the pulses measured on pins 9 and 10 |
 | `G:NOD` or `G:2` | Play a head gesture |
+| `M:10,-5` | A gentle move: slower and softer, used for the motion that goes with a face |
 | `MOV:0`, `MOV:1` | Head movement off or on |
 | `AUTO:0`, `AUTO:1` | The Uno's own glances off or on, while the page is not driving it |
 | `IDLE`, `CLS` | Show its own eyes, or clear the screen |
 
-To draw on the screen, the page sends `0x01`, a page number from 0 to 7, and 128 bytes. Each page is 8 rows, one byte per column, with the top row in bit 0. For only the columns that changed it sends `0x02`, the page, the first column, a count and that many bytes. The Uno answers `K` when it is ready for the next one. When its head is touched, it sends `EVENT:TOUCH:TAP` or `EVENT:TOUCH:LONG`.
+To draw on the screen, the page sends `0x01`, a page number from 0 to 7, and 128 bytes. Each page is 8 rows, one byte per column, with the top row in bit 0. For only the columns that changed it sends `0x02`, the page, the first column, a count and that many bytes. The Uno answers `K` when it is ready for the next one. When its head is touched, it sends `EVENT:TOUCH:TAP` or `EVENT:TOUCH:LONG`, and `EVENT:OLED:FOUND` when the display answers again after a loose wire.
 
 ## Where it comes from
 

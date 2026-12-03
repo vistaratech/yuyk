@@ -243,6 +243,7 @@ kbd{font:600 .74rem ui-monospace,Consolas,monospace;border:1px solid var(--line-
     <section class="card pad16 headcard" aria-label="Head">
       <div class="row"><span class="label">Head</span>
         <label class="switch"><input type="checkbox" id="mov" checked> Movement</label></div>
+      <label class="switch" style="margin:0 0 12px;width:100%;justify-content:space-between"><span>Moves with the face<small style="display:block;color:var(--muted);font-size:.78rem">Follows each face's animation</small></span><input type="checkbox" id="follow" checked></label>
       <div class="pad" id="pad" tabindex="0" role="application" aria-label="Head position: drag, or use the arrow keys">
         <span class="lbl" style="left:8px;top:50%;transform:translateY(-50%)">L</span>
         <span class="lbl" style="right:8px;top:50%;transform:translateY(-50%)">R</span>
@@ -463,6 +464,7 @@ function frameAt(face, t) {
 
 // ------------------------------------------------------------------ USB link
 let port = null, reader = null, writer = null, chain = Promise.resolve();
+let linkReady = false;   // connected and checked
 const kWaiters = [];      // each page sent waits for its "K"
 const watchers = [];      // other replies being waited for
 const enc = new TextEncoder();
@@ -474,7 +476,7 @@ function write(bytes) {
 }
 function sendLine(text) {
   if (!port) return Promise.resolve();
-  if (!/^SERVO:-?\d/.test(text)) log(text, 'in');   // head positions would flood the console
+  if (!/^(SERVO|M):-?\d/.test(text)) log(text, 'in');   // head positions would flood the console
   return write(enc.encode(text + '\n')).catch(() => {});
 }
 function waitFor(re, ms) {
@@ -511,9 +513,18 @@ function onLine(l) {
     return;
   }
   if (/^OK:SERVO:-?\d/.test(l)) return;   // replies to head positions
+  if (l.startsWith('READY') && linkReady) {   // the Uno restarted by itself
+    log(l, 'er');
+    lastSent.fill(null);
+    sendLine('MOV:' + ($('mov').checked ? 1 : 0));
+    sendLine('AUTO:' + (autoOn ? 1 : 0));
+    toast('The Uno restarted, probably because its power dipped as the servos moved. Give the servos their own 5 V supply, with its ground joined to the Uno.', 'bad');
+    return;
+  }
   log(l, l.startsWith('EVENT:') ? 'ev' : l.startsWith('ERR') ? 'er' : '');
   if (l === 'EVENT:TOUCH:TAP') { userDid(); nextFace(); return; }
   if (l === 'EVENT:TOUCH:LONG') { toast('Long press on the head', 'info'); return; }
+  if (l === 'EVENT:OLED:FOUND') { lastSent.fill(null); toast('Display found: drawing it again', 'good'); return; }
   const i = watchers.findIndex((w) => w.re.test(l));
   if (i >= 0) { const [w] = watchers.splice(i, 1); clearTimeout(w.timer); w.resolve(l); }
 }
@@ -564,6 +575,7 @@ async function connect() {
   }
   const kv = Object.fromEntries(info.slice(5).split(';').map((x) => x.split('=')));
   setConn('Connected', 'on');
+  linkReady = true;
   if (kv.OLED === 'missing') toast('Connected. No display found: OLED SDA to A4, SCL to A5, VCC to 5V, GND to GND.', 'info');
   else toast('Connected to the Uno', 'good');
   lastSent.fill(null);
@@ -584,6 +596,7 @@ function disconnect() {
 function lost() {
   if (!port) return;
   port = null;
+  linkReady = false;
   token++;
   kWaiters.splice(0).forEach((w) => { clearTimeout(w.timer); w.resolve(false); });
   setConn('Not connected', '');
@@ -617,6 +630,7 @@ async function sendFrame(pages) {
     else lastSent.fill(null);   // lost track: send everything next time
   }
 }
+let lastFull = 0;
 async function stream(face, tok) {
   const f = load(face);
   let count = 0, since = performance.now();
@@ -624,6 +638,7 @@ async function stream(face, tok) {
     for (let i = 0; i < f.pages.length; i++) {
       if (tok !== token || !port) return;
       const start = performance.now();
+      if (start - lastFull > 2000) { lastSent.fill(null); lastFull = start; }   // now and then, the whole screen
       await sendFrame(f.pages[i]);
       shownIndex = i;   // the head follows the frame that is on the screen
       count++;
@@ -634,7 +649,6 @@ async function stream(face, tok) {
       const wait = f.delays[i] - (performance.now() - start);
       if (wait > 0) await sleep(wait);
     }
-    if (f.pages.length === 1) return;   // a still face: once is enough
   }
 }
 // ------------------------------------------------------------------ head motion that matches the face
@@ -696,12 +710,13 @@ function ownMotion(kind, t, total) {   // [turn, tilt] at t ms, about one cycle 
     default: return [0, 0];
   }
 }
-let shownIndex = 0, faceStart = 0, lastPose = '', holdUntil = 0;
+let shownIndex = 0, faceStart = 0, holdUntil = 0;
 const holdHead = (ms) => { holdUntil = Date.now() + ms; };   // the person moved the head, or a gesture plays
+let lastSentPose = [99, 99], lastSentAt = 0;
 async function motionLoop() {
   for (;;) {
-    await sleep(80);
-    if (!current || paused || !$('mov').checked || Date.now() < holdUntil) continue;
+    await sleep(120);
+    if (!current || paused || !$('mov').checked || !$('follow').checked || Date.now() < holdUntil) continue;
     const pose = poseOf(current.file), track = trackOf(current), f = load(current);
     const i = port ? shownIndex : frameAt(current, performance.now());   // on the Uno, or in the preview
     const [fp, ft] = track[Math.min(i, track.length - 1)] || [0, 0];
@@ -709,8 +724,14 @@ async function motionLoop() {
     const pan = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, pose.pan + fp + op)));
     const tilt = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, pose.tilt + ft + ot)));
     showAim(pan, tilt);
-    const c = `SERVO:${pan},${tilt}`;
-    if (port && c !== lastPose) { lastPose = c; sendLine(c); }
+    // Gentle moves, and only when the head would move by 2 degrees or more: the servos draw
+    // less current, so the 5 V stays steady for the display.
+    const big = Math.abs(pan - lastSentPose[0]) >= 2 || Math.abs(tilt - lastSentPose[1]) >= 2;
+    if (port && (big || (Date.now() - lastSentAt > 1500 && (pan !== lastSentPose[0] || tilt !== lastSentPose[1])))) {
+      lastSentPose = [pan, tilt];
+      lastSentAt = Date.now();
+      sendLine(`M:${pan},${tilt}`);
+    }
   }
 }
 function motionName(face) {   // what the head does with this face, in a few words
@@ -994,7 +1015,7 @@ async function aim(p, t) {
   panT = Math.round(Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, p)));
   tiltT = Math.round(Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, t)));
   holdHead(4000);   // the face's own motion waits while the person aims
-  lastPose = '';
+  lastSentPose = [99, 99];
   showAim(panT, tiltT);
   if (!port || !$('mov').checked) return;
   aimNext = `SERVO:${panT},${tiltT}`;   // only the newest position goes out, without waiting for replies
@@ -1061,6 +1082,12 @@ $('btnCenter').onclick = () => { userDid(); aim(0, 0); };
 $('btnTest').onclick = () => { userDid(); if (need()) { holdHead(6500); sendLine('SERVO:TEST'); } };
 $('btnRelax').onclick = () => { userDid(); if (need()) { holdHead(4000); sendLine('SERVO:RELAX'); } };
 $('mov').onchange = () => { userDid(); sendLine('MOV:' + ($('mov').checked ? 1 : 0)); refresh(); };
+try { $('follow').checked = localStorage.getItem('yuyk-follow') !== '0'; } catch (e) { /* stays on */ }
+$('follow').onchange = () => {
+  userDid();
+  try { localStorage.setItem('yuyk-follow', $('follow').checked ? '1' : '0'); } catch (e) { /* private window */ }
+  if (!$('follow').checked) { lastSentPose = [0, 0]; sendLine('M:0,0'); showAim(0, 0); }   // face forward and stay
+};
 $('auto').onchange = () => {
   autoOn = $('auto').checked;
   try { localStorage.setItem('yuyk-auto', autoOn ? '1' : '0'); } catch (e) { /* private window */ }

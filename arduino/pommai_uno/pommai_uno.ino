@@ -16,10 +16,10 @@
 //  USB serial, 500000 baud, lines ending in a newline:
 //    PING  INFO  SCAN  IDLE  CLS  MOV:0|1  AUTO:0|1  G:<gesture name or number>
 //    SERVO:<pan>,<tilt>  SERVO:<pan>  SERVO:CENTER  SERVO:TEST  SERVO:RELAX
-//    SERVO:STATUS  SERVO:MEASURE
+//    SERVO:STATUS  SERVO:MEASURE  M:<pan>,<tilt> (a gentle move, for motion that goes with a face)
 //    0x01 <page 0-7> <128 bytes>   one page (8 rows) of the screen; answered "K"
 //    0x02 <page> <first column> <count> <count bytes>   part of a page; answered "K"
-//  Events it sends: EVENT:TOUCH:TAP, EVENT:TOUCH:LONG
+//  Events it sends: EVENT:TOUCH:TAP, EVENT:TOUCH:LONG, EVENT:OLED:FOUND (the display came back)
 // ==========================================================================
 
 #include <Wire.h>
@@ -45,6 +45,7 @@
 #define TICK_MS              20
 #define GESTURE_DEG_PER_SEC  240   // speed cap for gestures; softens current spikes
 #define FOLLOW_DEG_PER_SEC   400   // speed cap when following the slider
+#define GENTLE_DEG_PER_SEC   150   // speed cap for M:, the motion that goes with a face; less current
 #define SETTLE_MS            250   // pulses stop this long after a move, so the servos rest quietly
 
 #define TOUCH_MIN_MS         40    // shorter blips are interference, not a finger
@@ -69,6 +70,9 @@ static uint32_t keyStart, restSince, lastTick;
 static uint32_t moves = 0, touches = 0, blips = 0;
 
 static bool     oledOk   = false;
+static bool     oledDirty = false;   // an I2C write failed: send the settings again
+static uint16_t i2cErrors = 0;
+static uint32_t lastConfig = 0, lastProbe = 0;
 static uint8_t  oledAddr = 0x3C;      // or 0x3D, found at start-up
 static bool     idleMode = true;      // own eyes until the computer sends a frame
 static uint8_t  pageBuf[128];
@@ -99,6 +103,16 @@ static bool oledInit() {
     return false;
 }
 
+// The display's settings again, without the display-off at the start, so nothing flickers.
+// A power dip, from servos starting up, can reset the display: it then switches itself off and
+// forgets its settings, and the picture freezes. Sending these every second brings it back.
+static void oledConfig() {
+    Wire.beginTransmission(oledAddr);
+    Wire.write(0x00);
+    for (uint8_t i = 1; i < sizeof(OLED_INIT); i++) Wire.write(pgm_read_byte(&OLED_INIT[i]));
+    if (Wire.endTransmission() != 0) i2cErrors++;
+}
+
 // Lists every device that answers on SDA (A4) and SCL (A5).
 static void i2cScan() {
     Serial.print(F("I2C:"));
@@ -122,13 +136,17 @@ static void oledColumns(uint8_t page, uint8_t first, uint8_t count, const uint8_
     Wire.write(0x00);
     Wire.write(0x21); Wire.write(first); Wire.write(first + count - 1);
     Wire.write(0x22); Wire.write(page); Wire.write(page);
-    Wire.endTransmission();
+    uint8_t failed = Wire.endTransmission();
     for (uint8_t i = 0; i < count; i += 16) {             // the Wire buffer holds 32 bytes
         const uint8_t n = count - i < 16 ? count - i : 16;
         Wire.beginTransmission(oledAddr);
         Wire.write(0x40);   // data follows
         Wire.write(data + i, n);
-        Wire.endTransmission();
+        failed |= Wire.endTransmission();
+    }
+    if (failed) {
+        i2cErrors++;
+        oledDirty = true;
     }
 }
 
@@ -145,7 +163,7 @@ static uint8_t  shownEyes = 0;
 static int8_t   eyeShift = 0, shownShift = 0;   // eyes looking left (-) or right (+)
 static uint32_t nextLook = 6000, lookUntil = 0;
 
-static void followTo(float pan, float tilt);
+static void followTo(float pan, float tilt, bool soft);
 
 static bool inEye(int x, int y, int cx, uint8_t h) {
     const int w = 26, left = cx - w / 2, top = 32 - h / 2;
@@ -188,12 +206,12 @@ static void idleTick(uint32_t now) {
     if (autoMode && lookUntil && (int32_t)(now - lookUntil) >= 0) {
         lookUntil = 0;
         eyeShift = 0;
-        if (movement) followTo(0, 0);
+        if (movement) followTo(0, 0, true);
         nextLook = now + 8000 + random(12000);
     } else if (autoMode && !lookUntil && (int32_t)(now - nextLook) >= 0) {
         const int8_t dir = random(2) ? 1 : -1;
         eyeShift = dir * 12;
-        if (movement) followTo(dir * 18, 4);
+        if (movement) followTo(dir * 18, 4, true);
         lookUntil = now + 1200 + random(1200);
     }
     if (oledOk && (h != shownEyes || eyeShift != shownShift)) {
@@ -258,10 +276,13 @@ static bool playGesture(uint8_t g) {
     return true;
 }
 
-// Follow a target: start at once and close half the gap each tick.
-static void followTo(float pan, float tilt) {
+// Follow a target: start at once and close part of the gap each tick. Gentle moves, for
+// motion that goes with a face, are slower and softer, so the servos draw less current.
+static bool gentle = false;
+static void followTo(float pan, float tilt, bool soft = false) {
     toPos[0] = clampf(pan, -PAN_LIMIT, PAN_LIMIT);
     toPos[1] = clampf(tilt, -TILT_LIMIT, TILT_LIMIT);
+    gentle = soft;
     mode = M_FOLLOW;
     moves++;
     lastTick = 0;
@@ -271,7 +292,8 @@ static void motionTick(uint32_t now) {
     if (now - lastTick < TICK_MS) return;
     lastTick = now;
     if (mode == M_FOLLOW) {
-        const float maxStep = FOLLOW_DEG_PER_SEC * TICK_MS / 1000.0f;
+        const float maxStep = (gentle ? GENTLE_DEG_PER_SEC : FOLLOW_DEG_PER_SEC) * TICK_MS / 1000.0f;
+        const float share = gentle ? 0.3f : 0.5f;
         const float d0 = toPos[0] - pos[0], d1 = toPos[1] - pos[1];
         if (fabs(d0) < 0.25f && fabs(d1) < 0.25f) {
             pos[0] = toPos[0];
@@ -279,8 +301,8 @@ static void motionTick(uint32_t now) {
             mode = M_REST;
             restSince = now;
         } else {
-            pos[0] += clampf(d0 * 0.5f, -maxStep, maxStep);
-            pos[1] += clampf(d1 * 0.5f, -maxStep, maxStep);
+            pos[0] += clampf(d0 * share, -maxStep, maxStep);
+            pos[1] += clampf(d1 * share, -maxStep, maxStep);
         }
         writePose();
     } else if (mode == M_GESTURE) {
@@ -387,6 +409,18 @@ static void servoMeasure() {
     followTo(0, 0);
 }
 
+// M:<pan>,<tilt>: a gentle move, for the motion that goes with a face. No reply, as it comes
+// several times a second.
+static void gentleCommand(char *arg) {
+    if (!movement) return;
+    long pan, tilt;
+    char *comma = strchr(arg, ',');
+    if (!comma) return;
+    *comma = '\0';
+    if (!parseNumber(arg, pan) || !parseNumber(comma + 1, tilt)) return;
+    followTo(constrain(pan, -PAN_LIMIT, PAN_LIMIT), constrain(tilt, -TILT_LIMIT, TILT_LIMIT), true);
+}
+
 static void servoCommand(char *arg) {
     if (!strcasecmp_P(arg, PSTR("STATUS"))) { servoStatus(); return; }
     if (!strcasecmp_P(arg, PSTR("RELAX"))) {
@@ -440,18 +474,22 @@ static void handleLine(char *s) {
     if (!strcasecmp_P(s, PSTR("PING"))) {
         Serial.print(F("PONG:YUYK-Uno\n"));
     } else if (!strcasecmp_P(s, PSTR("INFO"))) {
-        Serial.print(F("INFO:NAME=YUYK-Uno;VER=1.2.0;UP="));
+        Serial.print(F("INFO:NAME=YUYK-Uno;VER=1.4.0;UP="));
         Serial.print(millis() / 1000);
         Serial.print(F(";HEAP="));
         Serial.print(freeRam());
         Serial.print(F(";OLED="));
         if (oledOk) Serial.print(oledAddr, HEX);
         else Serial.print(F("missing"));
+        Serial.print(F(";I2CERR="));
+        Serial.print(i2cErrors);
         Serial.print('\n');
     } else if (!strcasecmp_P(s, PSTR("SCAN"))) {
         i2cScan();
     } else if (!strncasecmp_P(s, PSTR("SERVO:"), 6)) {
         servoCommand(s + 6);
+    } else if (!strncasecmp_P(s, PSTR("M:"), 2)) {
+        gentleCommand(s + 2);
     } else if (!strncasecmp_P(s, PSTR("G:"), 2)) {
         gestureCommand(s + 2);
     } else if (!strncasecmp_P(s, PSTR("MOV:"), 4)) {
@@ -463,7 +501,7 @@ static void handleLine(char *s) {
         if (!autoMode && lookUntil) {   // stop a glance in progress
             lookUntil = 0;
             eyeShift = 0;
-            if (movement && idleMode) followTo(0, 0);
+            if (movement && idleMode) followTo(0, 0, true);
         }
         Serial.print(autoMode ? F("OK:AUTO:1\n") : F("OK:AUTO:0\n"));
     } else if (!strcasecmp_P(s, PSTR("IDLE"))) {
@@ -540,6 +578,22 @@ void loop() {
         }
     }
     const uint32_t now = millis();
+    if (oledOk && (oledDirty || now - lastConfig >= 1000)) {
+        oledConfig();
+        oledDirty = false;
+        lastConfig = now;
+    }
+    // No display at start-up, from a loose wire perhaps: keep looking, and use it when it answers.
+    if (!oledOk && now - lastProbe >= 2000) {
+        lastProbe = now;
+        if (oledInit()) {
+            oledOk = true;
+            oledClear();
+            shownEyes = 0;   // own eyes are drawn again
+            lastConfig = now;
+            Serial.print(F("EVENT:OLED:FOUND\n"));
+        }
+    }
     motionTick(now);
     touchTick(now);
     idleTick(now);
