@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YUYK PommAI Uno - முழு உருவாக்க வழிகாட்டி</title>
+<style>
+  @page { size: A4; margin: 10mm 13mm 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: #172033;
+    font: 9.5pt/1.35 "Nirmala UI", "Latha", "Segoe UI", sans-serif;
+  }
+  h1, h2, h3, p { margin-top: 0; }
+  h1 { margin-bottom: 5mm; font-size: 27pt; line-height: 1.2; color: #102a56; }
+  h2 { margin: 0 0 3mm; font-size: 16pt; color: #123b70; }
+  h3 { margin: 3mm 0 1.5mm; font-size: 10.5pt; color: #145b75; }
+  p { margin-bottom: 3mm; }
+  ul, ol { margin: 1.5mm 0 3mm; padding-left: 7mm; }
+  li { margin: .7mm 0; }
+  code { font: 9pt Consolas, monospace; color: #133b6b; }
+  .page { break-after: page; page-break-after: always; }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+  .cover {
+    min-height: 255mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .eyebrow { color: #168a9c; font-weight: bold; letter-spacing: .5px; }
+  .subtitle { font-size: 16pt; color: #426080; }
+  .hero {
+    margin: 9mm 0;
+    padding: 8mm;
+    border-left: 4px solid #16a0a5;
+    background: #edf8fa;
+    font-size: 12pt;
+  }
+  .tag { display: inline-block; margin: 1mm 1mm 0 0; padding: 1.5mm 3mm; border-radius: 4mm; background: #e7eefb; color: #183e72; font-size: 9pt; }
+  .note, .warning, .tip {
+    margin: 3mm 0;
+    padding: 3mm 4mm;
+    border-radius: 2mm;
+    break-inside: avoid;
+  }
+  .note { background: #edf5ff; border-left: 3px solid #4382c3; }
+  .warning { background: #fff3e8; border-left: 3px solid #dc7b21; }
+  .tip { background: #eaf7ef; border-left: 3px solid #3a9b5b; }
+  table { width: 100%; margin: 1.5mm 0 3mm; border-collapse: collapse; font-size: 8.3pt; }
+  th, td { padding: 1.3mm 2mm; border: 1px solid #ced8e3; text-align: left; vertical-align: top; }
+  th { background: #eaf1f8; color: #183e72; }
+  tr { break-inside: avoid; }
+  .small { font-size: 8.5pt; color: #526174; }
+  .step { margin: 2mm 0; }
+  .step b { color: #147c91; }
+  .two-col { columns: 2; column-gap: 9mm; }
+  .two-col p, .two-col li { break-inside: avoid; }
+  .footer { margin-top: 4mm; padding-top: 1.5mm; border-top: 1px solid #d5dee8; color: #64748b; font-size: 8pt; }
+  .center { text-align: center; }
+  .wiring { font-size: 8.5pt; }
+  .keep { break-inside: avoid; }
+  .figure-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin: 3mm 0; break-inside: avoid; }
+  .diagram-card { margin: 0; padding: 2mm; border: 1px solid #ced8e3; border-radius: 2mm; background: #f8fbff; }
+  .diagram-card svg { display: block; width: 100%; height: auto; }
+  .diagram-card figcaption { margin-top: 1mm; color: #526174; font-size: 7.7pt; text-align: center; }
+  .diagram-card text { font-family: "Segoe UI", "Nirmala UI", sans-serif; fill: #172033; }
+  .diagram-card .dark-text { fill: #fff !important; }
+</style>
+</head>
+<body>
+
+<section class="page cover">
+  <div class="eyebrow">YUYK / PommAI • ARDUINO UNO</div>
+  <h1>ரோபோ உருவாக்கும்<br>முழு வழிகாட்டி</h1>
+  <p class="subtitle">சர்க்யூட் இணைப்பு முதல் முகங்கள், gestures மற்றும் browser control வரை</p>
+  <div class="hero">
+    இந்த repository-யில் உள்ள Arduino firmware மற்றும் control page-ஐ வைத்து தயாரிக்கப்பட்டது.
+    கணினியில் இருக்கும் <b>52 முகங்கள்</b>, <b>37 reactions</b>, <b>19 head gestures</b> ஆகியவற்றை
+    USB வழியாக Uno-வுடன் பயன்படுத்துகிறது.
+  </div>
+  <p><span class="tag">Arduino Uno</span><span class="tag">SSD1306 OLED 128×64</span><span class="tag">2 servos</span><span class="tag">TTP223 touch</span><span class="tag">USB browser control</span></p>
+  <div class="warning"><b>முக்கிய வரம்பு:</b> இந்த repository-யில் firmware மற்றும் web control page உள்ளன. ரோபோ உடல்/தலைக்கான CAD, 3D-print கோப்புகள், துல்லியமான bracket அளவுகள் அல்லது casing கட்டுமான வரைபடங்கள் இல்லை. கீழே உள்ள வழிகாட்டி electronics மற்றும் software-ஐ துல்லியமாக விளக்குகிறது; mechanical frame-ஐ உங்கள் parts-க்கு ஏற்றவாறு உருவாக்க வேண்டும்.</div>
+  <p class="small">இந்த ஆவணம் project files-ஐ அடிப்படையாகக் கொண்டது. உங்கள் குறிப்பிட்ட module/servo-வின் voltage மற்றும் wire நிறங்களுக்கு அதன் datasheet-ஐ முன்னுரிமை கொடுக்கவும்.</p>
+  <div class="footer">YUYK PommAI Uno • Build & Setup Guide</div>
+</section>
+
+<section class="page">
+  <h2>1. தேவையான பாகங்கள்</h2>
+  <table>
+    <thead><tr><th>பாகம்</th><th>அளவு</th><th>குறிப்பு</th></tr></thead>
+    <tbody>
+      <tr><td>Arduino Uno R3 / compatible board</td><td>1</td><td>USB data cable மற்றும் board-க்கு ஏற்ற driver (CH340 board என்றால் CH340 driver தேவைப்படலாம்).</td></tr>
+      <tr><td>SSD1306 I2C OLED, 128×64</td><td>1</td><td>4-pin module: SDA, SCL, VCC, GND. Firmware 0x3C அல்லது 0x3D address-ஐத் தேடும்.</td></tr>
+      <tr><td>Hobby servo (SG90 அல்லது MG90S வகை)</td><td>2</td><td>ஒரு servo pan (இடது/வலது), மற்றொன்று tilt (மேல்/கீழ்).</td></tr>
+      <tr><td>TTP223 touch sensor</td><td>1</td><td>OUT digital signal, 5V, GND.</td></tr>
+      <tr><td>ஒழுங்குபடுத்தப்பட்ட 5V, 2A supply</td><td>1</td><td>இரண்டு servos-க்கு தனி supply பயன்படுத்துவது பரிந்துரைக்கப்படுகிறது.</td></tr>
+      <tr><td>470 µF capacitor</td><td>1</td><td>Servo supply +5V மற்றும் GND இடையே; polarity சரிபார்க்கவும்.</td></tr>
+      <tr><td>Jumper wires, breadboard/terminal block</td><td>தேவைக்கேற்ப</td><td>சோதனைக்கு. இறுதி அமைப்பில் தளராத இணைப்புகள் செய்யவும்.</td></tr>
+      <tr><td>தலை/உடல் frame, servo brackets, fasteners</td><td>தேவைக்கேற்ப</td><td>இந்த repo-வில் mechanical design இல்லை; servo-வின் அளவுக்கு ஏற்ற mount தேவை.</td></tr>
+    </tbody>
+  </table>
+  <h3>பாதுகாப்பு முதலில்</h3>
+  <ul>
+    <li>Wiring மாற்றும் முன் USB-யையும் servo supply-யையும் துண்டிக்கவும்.</li>
+    <li>Servo horn அல்லது head-ஐ கையால் வலுக்கட்டாயமாகத் திருப்ப வேண்டாம்; நகரும் பகுதியில் விரல்களை வைக்க வேண்டாம்.</li>
+    <li>Servo-கள் நகரும்போது Uno reset ஆனால், Uno-வின் 5V-க்கு பதிலாக தனி regulated 5V/2A supply பயன்படுத்தவும்.</li>
+    <li>வெளிப்புற supply-யின் +5V-ஐ Uno-வின் 5V pin-க்கு இணைக்க வேண்டாம். Servo-களுக்கு மட்டும் supply +5V கொடுத்து, supply GND-ஐ Uno GND-உடன் பொதுவாக்கவும்.</li>
+  </ul>
+  <div class="tip"><b>சோதனை வரிசை:</b> முதலில் board + OLED மட்டும்; அடுத்து touch sensor; கடைசியாக servo-களை தனி power-இல் இணைக்கவும். ஒவ்வொரு கட்டத்திலும் power off செய்து wiring சரிபார்க்கவும்.</div>
+  <div class="footer">பாகங்கள் மற்றும் பாதுகாப்பு</div>
+</section>
+
+<section class="page">
+  <h2>2. Wiring / pin இணைப்புகள்</h2>
+  <div class="figure-grid">
+    <figure class="diagram-card">
+      <svg viewBox="0 0 480 280" role="img" aria-labelledby="head-title">
+        <title id="head-title">Robot head and servo arrangement</title>
+        <defs>
+          <marker id="arrow-head" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#148a9a"/></marker>
+        </defs>
+        <text x="240" y="23" text-anchor="middle" font-size="16" font-weight="700">HEAD / MOTION LAYOUT</text>
+        <rect x="110" y="38" width="220" height="65" rx="8" fill="#18385f"/>
+        <rect x="125" y="48" width="190" height="44" rx="5" fill="#eaf7ff"/>
+        <ellipse cx="185" cy="70" rx="13" ry="17" fill="#16a0a5"/>
+        <ellipse cx="255" cy="70" rx="13" ry="17" fill="#16a0a5"/>
+        <text class="dark-text" x="220" y="99" text-anchor="middle" font-size="11">OLED FACE</text>
+        <rect x="345" y="48" width="112" height="48" rx="7" fill="#f3ead4" stroke="#c89d48" stroke-width="2"/>
+        <circle cx="401" cy="66" r="8" fill="#d8ae5b"/>
+        <text x="401" y="87" text-anchor="middle" font-size="12">TOUCH</text>
+        <path d="M220 107 L220 132" stroke="#148a9a" stroke-width="3" marker-end="url(#arrow-head)"/>
+        <rect x="145" y="138" width="150" height="48" rx="7" fill="#d8eef3" stroke="#3b8493" stroke-width="2"/>
+        <text x="220" y="158" text-anchor="middle" font-size="13" font-weight="700">TILT SERVO</text>
+        <text x="220" y="176" text-anchor="middle" font-size="11">D10 • up / down</text>
+        <path d="M220 189 L220 211" stroke="#148a9a" stroke-width="3" marker-end="url(#arrow-head)"/>
+        <rect x="145" y="216" width="150" height="48" rx="7" fill="#d8eef3" stroke="#3b8493" stroke-width="2"/>
+        <text x="220" y="236" text-anchor="middle" font-size="13" font-weight="700">PAN SERVO</text>
+        <text x="220" y="254" text-anchor="middle" font-size="11">D9 • left / right</text>
+        <text x="55" y="158" text-anchor="middle" font-size="11" fill="#526174">Illustrative</text>
+        <text x="55" y="175" text-anchor="middle" font-size="11" fill="#526174">only — not</text>
+        <text x="55" y="192" text-anchor="middle" font-size="11" fill="#526174">to scale</text>
+      </svg>
+      <figcaption>தலை அமைப்பு: Tilt மேல்/கீழ்; pan இடது/வலது. வரைபடம் அளவுக்கான mechanical design அல்ல.</figcaption>
+    </figure>
+    <figure class="diagram-card">
+      <svg viewBox="0 0 480 280" role="img" aria-labelledby="wire-title">
+        <title id="wire-title">Arduino Uno wiring diagram</title>
+        <text x="240" y="23" text-anchor="middle" font-size="16" font-weight="700">WIRING MAP</text>
+        <rect x="164" y="54" width="152" height="166" rx="10" fill="#dce8f4" stroke="#355b82" stroke-width="2"/>
+        <text x="240" y="84" text-anchor="middle" font-size="16" font-weight="700">ARDUINO</text>
+        <text x="240" y="105" text-anchor="middle" font-size="14">UNO</text>
+        <text x="240" y="139" text-anchor="middle" font-size="12">A4 / A5 • OLED</text>
+        <text x="240" y="159" text-anchor="middle" font-size="12">D2 • TOUCH</text>
+        <text x="240" y="179" text-anchor="middle" font-size="12">D9 / D10 • SERVOS</text>
+        <text x="240" y="202" text-anchor="middle" font-size="11">USB → computer</text>
+        <rect x="12" y="53" width="123" height="58" rx="7" fill="#e8f4fa" stroke="#5890a7"/>
+        <text x="73" y="76" text-anchor="middle" font-size="13" font-weight="700">OLED</text>
+        <text x="73" y="96" text-anchor="middle" font-size="11">SDA/SCL: A4/A5</text>
+        <path d="M135 82 L164 82" stroke="#337ab7" stroke-width="3"/>
+        <text x="149" y="72" text-anchor="middle" font-size="9">I2C</text>
+        <rect x="12" y="143" width="123" height="55" rx="7" fill="#f8f0db" stroke="#c89d48"/>
+        <text x="73" y="166" text-anchor="middle" font-size="13" font-weight="700">TTP223</text>
+        <text x="73" y="185" text-anchor="middle" font-size="11">OUT: D2</text>
+        <path d="M135 170 L164 170" stroke="#148a9a" stroke-width="3"/>
+        <rect x="345" y="54" width="123" height="48" rx="7" fill="#e6f4f1" stroke="#3f9c82"/>
+        <text x="406" y="75" text-anchor="middle" font-size="13" font-weight="700">PAN SERVO</text>
+        <text x="406" y="93" text-anchor="middle" font-size="11">signal: D9</text>
+        <path d="M316 128 L330 128 L330 78 L345 78" fill="none" stroke="#dc7b21" stroke-width="3"/>
+        <rect x="345" y="119" width="123" height="48" rx="7" fill="#e6f4f1" stroke="#3f9c82"/>
+        <text x="406" y="140" text-anchor="middle" font-size="13" font-weight="700">TILT SERVO</text>
+        <text x="406" y="158" text-anchor="middle" font-size="11">signal: D10</text>
+        <path d="M316 166 L345 143" stroke="#dc7b21" stroke-width="3"/>
+        <rect x="344" y="189" width="124" height="65" rx="7" fill="#fff0ed" stroke="#c9675d"/>
+        <text x="406" y="210" text-anchor="middle" font-size="12" font-weight="700">EXTERNAL 5V / 2A</text>
+        <text x="406" y="229" text-anchor="middle" font-size="10">servos + capacitor</text>
+        <text x="406" y="245" text-anchor="middle" font-size="10">GND ↔ Uno GND</text>
+        <path d="M406 189 L474 189 L474 78 L468 78 M474 143 L468 143" fill="none" stroke="#d9534f" stroke-width="3"/>
+        <path d="M344 221 L329 221 L329 215 L316 215" fill="none" stroke="#353b45" stroke-width="3" stroke-dasharray="5 3"/>
+        <text x="240" y="252" text-anchor="middle" font-size="10">Red: servo +5V • dashed: common GND • Uno 5V/GND → OLED + touch</text>
+      </svg>
+      <figcaption>சிக்னல் pin-களும் power-உம்: Servo GND மற்றும் Uno GND ஒன்றாக இருக்க வேண்டும்.</figcaption>
+    </figure>
+  </div>
+  <table class="wiring">
+    <thead><tr><th>Module / wire</th><th>Arduino Uno இணைப்பு</th><th>கவனிக்க வேண்டியது</th></tr></thead>
+    <tbody>
+      <tr><td>OLED SDA</td><td>A4 (SDA)</td><td>I2C data</td></tr>
+      <tr><td>OLED SCL</td><td>A5 (SCL)</td><td>I2C clock</td></tr>
+      <tr><td>OLED VCC / GND</td><td>5V / GND</td><td>Module-ல் உள்ள voltage marking-ஐ உறுதி செய்யவும்.</td></tr>
+      <tr><td>Pan servo signal</td><td>D9</td><td>Servo-வின் signal wire (பொதுவாக orange/yellow).</td></tr>
+      <tr><td>Tilt servo signal</td><td>D10</td><td>Servo-வின் signal wire (பொதுவாக orange/yellow).</td></tr>
+      <tr><td>இரு servo-களின் + / −</td><td>தனி 5V supply + / −</td><td>சிவப்பு பொதுவாக +; brown/black பொதுவாக −. Servo datasheet-ஐ சரிபார்க்கவும்.</td></tr>
+      <tr><td>தனி supply GND</td><td>Uno GND</td><td>இரண்டும் ஒன்றாக இணைக்கப்பட வேண்டும் (common ground).</td></tr>
+      <tr><td>TTP223 OUT</td><td>D2</td><td>டச் செய்தால் HIGH ஆகும் digital output.</td></tr>
+      <tr><td>TTP223 VCC / GND</td><td>5V / GND</td><td>GND-ஐ Uno GND-உடன் பொதுவாக்கவும்.</td></tr>
+      <tr><td>470 µF capacitor</td><td>Servo +5V மற்றும் GND இடையே</td><td>Electrolytic என்றால் − பட்டை GND-க்கு; + கால்கள் +5V-க்கு.</td></tr>
+    </tbody>
+  </table>
+  <div class="warning"><b>குறுக்கு இணைப்பு வேண்டாம்:</b> Servo-வின் signal wire D9/D10-க்கு மட்டுமே; servo-வுக்கு power supply-யிலிருந்து +5V/GND. தனி supply-யின் negative மற்றும் Uno GND இணைக்கப்படாவிட்டால் servo signal சரியாக வேலை செய்யாமல் இருக்கலாம்.</div>
+  <h3>Head-ஐ mechanical-ஆக அமைத்தல்</h3>
+  <ol>
+    <li>Pan servo-வை அடிப்படை frame-ல் பொருத்தி, அதன்மேல் tilt servo-வை நகரும் bracket-ல் பொருத்தவும்.</li>
+    <li>OLED மற்றும் touch pad தளராமல் பொருத்தப்பட வேண்டும்; display-யின் ribbon/PCB-ஐ bracket அழுத்தாதபடி வைக்கவும்.</li>
+    <li>Firmware-ன் இயக்க வரம்பு pan ±60° மற்றும் tilt ±25°. Power off நிலையில் linkage-ஐ கையால் அந்த வரம்புக்கு வெளியே தள்ள வேண்டாம்.</li>
+    <li>முதல் servo test-இல் head/horn மோதினால் உடனே power off செய்யவும். Bracket-ஐச் சரிசெய்து பின்னர் மீண்டும் சோதிக்கவும்.</li>
+  </ol>
+  <p class="small">இந்த அளவுகள் firmware limits மட்டுமே; உங்கள் frame-ன் இயக்க வரம்பு அதைவிடக் குறைவாக இருந்தால், firmware-ல் PAN_LIMIT / TILT_LIMIT-ஐ குறைக்க வேண்டும்.</p>
+  <div class="footer">இணைப்புகள் மற்றும் head assembly</div>
+</section>
+
+<section class="page">
+  <h2>3. Firmware upload மற்றும் முதல் power-on</h2>
+  <h3>Arduino IDE அமைப்பு</h3>
+  <ol>
+    <li>Arduino IDE-ஐ நிறுவி திறக்கவும். Uno-வை USB data cable மூலம் கணினியுடன் இணைக்கவும்.</li>
+    <li>இந்த project-இல் <code>arduino/pommai_uno/pommai_uno.ino</code> கோப்பைத் திறக்கவும். <code>gestures.h</code> அதே sketch folder-ல் இருக்க வேண்டும்.</li>
+    <li><b>Tools → Board → Arduino AVR Boards → Arduino Uno</b> தேர்ந்தெடுக்கவும். பிறகு <b>Tools → Port</b> வழியாக Uno-வின் COM port-ஐத் தேர்ந்தெடுக்கவும்.</li>
+    <li>Sketch-இல் பயன்படுத்தியுள்ள <code>Wire</code> மற்றும் <code>Servo</code> libraries Arduino-வின் built-in libraries; project-க்கு வேறு library நிறுவ வேண்டியதில்லை.</li>
+    <li><b>Upload</b> அழுத்தி compile/upload முடியும் வரை காத்திருக்கவும். Upload தோல்வியடைந்தால் port சரியா, Serial Monitor மூடியுள்ளதா என்று பார்க்கவும்.</li>
+  </ol>
+  <h3>முதல் boot சரிபார்ப்பு</h3>
+  <ol>
+    <li>Servo-களை frame-இல் பொருத்துவதற்கு முன் wiring-ஐச் சரிபார்க்கவும். Servo-கள் இணைக்கப்பட்டால் head தடையின்றி நகரும் இடத்தில் இருக்கட்டும்.</li>
+    <li>Board-ஐ reset/power செய்யவும். Serial Monitor-ஐ <b>500000 baud</b>-ல் திறந்தால் <code>READY:YUYK-Uno</code> அல்லது OLED இல்லையெனில் அதற்கான warning வரும்.</li>
+    <li>OLED-ல் idle கண்கள் தோன்ற வேண்டும். இயல்பாக கண்கள் blink ஆகும்; Auto இயக்கத்தில் சில நேரம் head மெதுவாக glance செய்யும்.</li>
+    <li>Serial Monitor-ஐ மூடவும். USB serial port-ஐ ஒரு நேரத்தில் ஒரே app மட்டும் பயன்படுத்த முடியும்.</li>
+  </ol>
+  <div class="note"><b>OLED காணவில்லை:</b> SDA → A4, SCL → A5, VCC/GND சரிபார்க்கவும். Browser-இன் Console-ல் <code>SCAN</code> அனுப்பவும். <code>I2C:3C</code> அல்லது <code>I2C:3D</code> வந்தால் display bus-ல் தெரிகிறது; <code>I2C:none</code> என்றால் wiring/power/module-ஐச் சரிபார்க்கவும்.</div>
+  <div class="warning"><b>Servo முதல் சோதனை:</b> Head frame-ஐத் தடுக்காததை உறுதி செய்து, பிறகே servo power கொடுக்கவும். Servo jitter/reset இருந்தால் தனி 5V/2A supply, common GND, capacitor இணைப்புகளைச் சரிபார்க்கவும்.</div>
+  <div class="footer">Firmware setup</div>
+</section>
+
+<section class="page">
+  <h2>4. Web control page பயன்படுத்துதல்</h2>
+  <ol>
+    <li>இந்த project-இன் <code>index.html</code>-ஐ desktop கணினியில் Chrome அல்லது Edge-ல் திறக்கவும்.</li>
+    <li><b>Connect</b> அழுத்தி browser port prompt-ல் Arduino Uno அல்லது CH340 serial port-ஐத் தேர்ந்தெடுக்கவும். Browser கேட்கும் serial permission-ஐ அனுமதிக்கவும்.</li>
+    <li>OLED இணைந்திருந்தால் robot முகங்கள்/animations காணப்படும். Port-ஐ இணைக்க முடியாவிட்டால் Arduino IDE Serial Monitor-ஐ மூடிவிட்டு மீண்டும் முயற்சிக்கவும்.</li>
+  </ol>
+  <div class="note">USB serial control-க்கு Web Serial ஆதரவு உள்ள desktop Chrome/Edge தேவை. Phone-ல் முகங்கள் மற்றும் control page-ஐப் பார்க்கலாம்; இந்த Uno-வுடன் USB serial இணைப்பது phone/browser-ஐப் பொறுத்து கிடைக்காமல் இருக்கலாம்.</div>
+  <h3>Controls</h3>
+  <table>
+    <thead><tr><th>Control</th><th>என்ன நடக்கும்</th></tr></thead>
+    <tbody>
+      <tr><td>Faces</td><td>ஒரு முகத்தைத் தேர்ந்தெடுத்தால் அடுத்ததைத் தேர்வு செய்யும் வரை காட்டப்படும்.</td></tr>
+      <tr><td>Reactions</td><td>சுமார் 2.5–6 வினாடி animation; பின் முந்தைய முகம் அல்லது idle கண்களுக்குத் திரும்பும்.</td></tr>
+      <tr><td>Head pad</td><td>Drag செய்து pan/tilt திசையைத் தேர்வு செய்யவும்.</td></tr>
+      <tr><td>Gestures</td><td>Nod, shake, peek போன்ற head movement-ஐத் தேர்ந்தெடுக்கவும்.</td></tr>
+      <tr><td>Auto</td><td>இயல்பாக ON. பயனர் செயல்பாட்டின்போது பின்வாங்கி, robot தனியாக விடப்பட்டபோது மீண்டும் செயலில் வரும்.</td></tr>
+      <tr><td>Touch pad</td><td>குறுகிய tap-ஐ firmware event ஆக அனுப்பும்; நீண்ட அழுத்தம் தனி LONG event. Page-ல் tap அடுத்த முகத்தைத் தேர்வு செய்கிறது.</td></tr>
+      <tr><td>Theme</td><td>Connect பொத்தானருகிலுள்ள control-ல் light/dark/automatic theme.</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>Keyboard</th><th>செயல்</th></tr></thead>
+    <tbody>
+      <tr><td>Space</td><td>Pause / play</td></tr>
+      <tr><td>Arrow keys</td><td>Head-ஐ நகர்த்துதல்</td></tr>
+      <tr><td>C</td><td>மையம் / forward</td></tr>
+      <tr><td>N</td><td>அடுத்த முகம்</td></tr>
+      <tr><td>R</td><td>சீரற்ற reaction</td></tr>
+      <tr><td>/</td><td>முகங்களைத் தேடுதல்</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Page-ஐ HTTPS hosting (உதா. GitHub Pages) மூலமும் திறக்கலாம். Robot-ஐ இயக்குவது USB serial browser-ல் அனுமதிக்கப்பட்டிருக்க வேண்டும்.</p>
+  <div class="footer">Browser control</div>
+</section>
+
+<section class="page">
+  <h2>5. சோதனை commands மற்றும் calibration</h2>
+  <p>Page-இன் Console tab-ல் அல்லது Arduino Serial Monitor-ல் <b>500000 baud</b>, newline line ending-இல் commands அனுப்பலாம். Serial Monitor திறந்திருந்தால் browser-ஐ இணைக்கும்முன் அதை மூடவும்.</p>
+  <table>
+    <thead><tr><th>Command</th><th>பயன்பாடு / எதிர்பார்க்கப்படும் பதில்</th></tr></thead>
+    <tbody>
+      <tr><td><code>PING</code></td><td>தொடர்பு சோதனை; <code>PONG:YUYK-Uno</code>.</td></tr>
+      <tr><td><code>INFO</code></td><td>Firmware version, uptime, free RAM, OLED address/error count.</td></tr>
+      <tr><td><code>SCAN</code></td><td>I2C சாதன முகவரிகளைப் பட்டியலிடும்.</td></tr>
+      <tr><td><code>SERVO:CENTER</code></td><td>Head-ஐ center-க்கு மெதுவாகத் திருப்பும்.</td></tr>
+      <tr><td><code>SERVO:20,10</code></td><td>Pan 20°, tilt 10°; Firmware limits-க்குள் கட்டுப்படுத்தப்படும்.</td></tr>
+      <tr><td><code>SERVO:30</code></td><td>Pan மட்டும்; தற்போதைய tilt-ஐ வைத்திருக்கும்.</td></tr>
+      <tr><td><code>SERVO:TEST</code></td><td>சிறிய pan/tilt test. Head மோதினால் power-ஐ உடனே அணைக்கவும்.</td></tr>
+      <tr><td><code>SERVO:STATUS</code></td><td>Servo pins, movement, move/touch/blip counters.</td></tr>
+      <tr><td><code>SERVO:MEASURE</code></td><td>Pin 9/10-ல் PWM pulse-ஐ அளந்து center-க்கு திரும்பும்.</td></tr>
+      <tr><td><code>SERVO:RELAX</code></td><td>Servo signal-ஐ detach செய்து hold-ஐ விடும்.</td></tr>
+      <tr><td><code>G:NOD</code> / <code>G:2</code></td><td>பெயர் அல்லது gesture number மூலம் இயக்கம்.</td></tr>
+      <tr><td><code>MOV:0</code> / <code>MOV:1</code></td><td>Head movement off/on. Off செய்தால் center செய்து விடும்.</td></tr>
+      <tr><td><code>AUTO:0</code> / <code>AUTO:1</code></td><td>Idle eyes-ன் தானியங்கி glance off/on.</td></tr>
+      <tr><td><code>IDLE</code> / <code>CLS</code></td><td>Robot-ன் கண்களை காட்டுதல் / OLED-ஐ clear செய்தல்.</td></tr>
+    </tbody>
+  </table>
+  <h3>Servo திசை/மையம் சரிசெய்தல்</h3>
+  <ul>
+    <li>மையத்தில் head நேராக இல்லையெனில் sketch-இல் <code>PAN_TRIM</code> / <code>TILT_TRIM</code> மதிப்புகளைச் சிறிதாக மாற்றி மீண்டும் upload செய்யவும்.</li>
+    <li>இடது/வலது அல்லது மேல்/கீழ் திசை மாறியிருந்தால் <code>PAN_REVERSED</code> அல்லது <code>TILT_REVERSED</code>-ஐ <code>true</code> ஆக்கவும்.</li>
+    <li>Bracket வரம்பு firmware-ஐவிடக் குறைவாக இருந்தால் <code>PAN_LIMIT</code> (இயல்புநிலை 60°), <code>TILT_LIMIT</code> (இயல்புநிலை 25°)-ஐ குறைக்கவும்.</li>
+    <li>ஒரு நேரத்தில் ஒரு மாற்றம் செய்து upload/test செய்யவும். Horn-ஐ linkage-க்கு சரியாகப் பொருத்த mechanical center-ஐ முதலில் அமைக்கவும்.</li>
+  </ul>
+  <div class="warning">பெரிய trim அல்லது limit values மூலம் servo-வை mechanical stop-க்கு தள்ள வேண்டாம். Gear சத்தம், நடுக்கம், அதிக சூடு அல்லது supply reset ஏற்பட்டால் உடனே power off செய்யவும்.</div>
+  <div class="footer">Diagnostics மற்றும் calibration</div>
+</section>
+
+<section class="page">
+  <h2>6. Gestures, troubleshooting மற்றும் முடிப்பு</h2>
+  <h3>Firmware-ல் உள்ள 19 gestures</h3>
+  <p class="two-col">CENTER • PERK • NOD • WIGGLE • SHAKE • STARTLE • DROOP • YAWN • LOOK • PEEK • SCAN • SWAY • GLANCE • TREMBLE • DOUBLE • DANCE • BUZZ • LAUGH • TEST</p>
+  <h3>சிக்கல் தீர்வு</h3>
+  <table>
+    <thead><tr><th>அறிகுறி</th><th>சரிபார்ப்பு / தீர்வு</th></tr></thead>
+    <tbody>
+      <tr><td>Upload-ல் board/port error</td><td>Uno board தேர்வு, சரியான COM port, USB data cable, CH340 driver ஆகியவற்றைச் சரிபார்க்கவும். வேறு app-ல் Serial Monitor திறந்திருந்தால் மூடவும்.</td></tr>
+      <tr><td>OLED இருட்டாகவே உள்ளது</td><td>OLED power மற்றும் A4/A5 SDA/SCL-ஐப் பார்க்கவும்; <code>SCAN</code> அனுப்பவும். <code>I2C:none</code> என்றால் wires/module/power-ஐச் சரிபார்க்கவும்.</td></tr>
+      <tr><td>Servo நகரவில்லை</td><td>D9 pan, D10 tilt signal; servo power polarity; common GND; <code>MOV:1</code>; <code>SERVO:STATUS</code> ஆகியவற்றைச் சரிபார்க்கவும்.</td></tr>
+      <tr><td>Board reset / OLED காட்சி freeze</td><td>Servo-களுக்கு தனி regulated 5V/2A supply, Uno-வுடன் common GND, servo rail-ல் 470 µF capacitor பயன்படுத்தவும்; loose wires சரிசெய்யவும்.</td></tr>
+      <tr><td>Servo திசை எதிராக உள்ளது</td><td><code>PAN_REVERSED</code> / <code>TILT_REVERSED</code> அமைப்பை மாற்றி மீண்டும் upload செய்யவும்.</td></tr>
+      <tr><td>Touch tap வரவில்லை</td><td>TTP223 OUT → D2, VCC/GND சரிபார்க்கவும். Boot-க்கு பின் sensor untouched நிலையில் சில நூறு ms காத்திருக்கவும்.</td></tr>
+      <tr><td>Browser port தேர்வு/Connect இல்லை</td><td>Desktop Chrome/Edge பயன்படுத்தவும்; Serial Monitor மூடவும்; வேறு serial app-ஐ துண்டிக்கவும்; browser-க்கு port permission கொடுக்கவும்.</td></tr>
+      <tr><td>Head bracket-ஐத் தொடுகிறது</td><td>Power off செய்து bracket/horn alignment சரிசெய்யவும்; firmware pan/tilt limits-ஐ குறைக்கவும்.</td></tr>
+    </tbody>
+  </table>
+  <h3>இயக்கத்திற்கு முன் checklist</h3>
+  <ul>
+    <li>OLED A4/A5-ல்; touch OUT D2-ல்; pan/tilt signals D9/D10-ல் உள்ளன.</li>
+    <li>Servo-களுக்கு சரியான 5V supply; external supply GND மற்றும் Uno GND இணைந்துள்ளன.</li>
+    <li>Head-ன் முழு பயணத்தில் frame/கம்பிகளில் மோதல் இல்லை.</li>
+    <li>Firmware upload முடிந்தது; Serial Monitor மூடப்பட்டுள்ளது; Chrome/Edge-ல் Uno port connect ஆனது.</li>
+  </ul>
+  <div class="tip"><b>எல்லாம் சரியாக இருந்தால்:</b> Disconnect செய்தாலும் Uno தன் idle கண்களை காட்டும். USB browser இணைந்திருக்கும் போது page முகங்கள் மற்றும் animations-ஐ அனுப்பி OLED-ல் வரையச் செய்கிறது; Uno-வின் memory-யில் எல்லா முகங்களையும் சேமிக்காது.</div>
+  <div class="footer">YUYK PommAI Uno • Guide தயாரிக்கப்பட்டது repository-யின் firmware மற்றும் README அடிப்படையில்</div>
+</section>
+
+</body>
+</html>
