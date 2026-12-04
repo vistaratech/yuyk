@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YUYK PommAI Uno - Complete Build Guide</title>
+<style>
+@page { size: A4; margin: 10mm 13mm 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #172033; font: 9.5pt/1.35 "Segoe UI", sans-serif; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { margin-bottom: 5mm; font-size: 27pt; line-height: 1.2; color: #102a56; }
+h2 { margin: 0 0 3mm; font-size: 16pt; color: #123b70; }
+h3 { margin: 3mm 0 1.5mm; font-size: 11pt; color: #145b75; }
+p { margin-bottom: 3mm; }
+ul, ol { margin: 1.5mm 0 3mm; padding-left: 7mm; }
+li { margin: .7mm 0; }
+code { font: 9pt Consolas, monospace; color: #133b6b; }
+.page { break-after: page; page-break-after: always; }
+.page:last-child { break-after: auto; page-break-after: auto; }
+.cover { min-height: 255mm; display: flex; flex-direction: column; justify-content: center; }
+.eyebrow { color: #168a9c; font-weight: bold; letter-spacing: .5px; }
+.subtitle { font-size: 16pt; color: #426080; }
+.hero { margin: 9mm 0; padding: 8mm; border-left: 4px solid #16a0a5; background: #edf8fa; font-size: 12pt; }
+.tag { display: inline-block; margin: 1mm 1mm 0 0; padding: 1.5mm 3mm; border-radius: 4mm; background: #e7eefb; color: #183e72; font-size: 9pt; }
+.note, .warning, .tip { margin: 3mm 0; padding: 3mm 4mm; border-radius: 2mm; break-inside: avoid; }
+.note { background: #edf5ff; border-left: 3px solid #4382c3; }
+.warning { background: #fff3e8; border-left: 3px solid #dc7b21; }
+.tip { background: #eaf7ef; border-left: 3px solid #3a9b5b; }
+table { width: 100%; margin: 1.5mm 0 3mm; border-collapse: collapse; font-size: 8.3pt; }
+th, td { padding: 1.3mm 2mm; border: 1px solid #ced8e3; text-align: left; vertical-align: top; }
+th { background: #eaf1f8; color: #183e72; }
+tr { break-inside: avoid; }
+.small { font-size: 8.5pt; color: #526174; }
+.two-col { columns: 2; column-gap: 9mm; }
+.footer { margin-top: 4mm; padding-top: 1.5mm; border-top: 1px solid #d5dee8; color: #64748b; font-size: 8pt; }
+.diagram-grid { width: 100%; }
+.diagram { width: 48%; display: inline-block; margin: 1%; padding: 3mm; border: 1px solid #ced8e3; background: #f8fbff; vertical-align: top; }
+</style>
+</head>
+<body>
+
+<section class="page cover">
+  <div class="eyebrow">YUYK / PommAI • ARDUINO UNO</div>
+  <h1>Complete Robot Build Guide</h1>
+  <p class="subtitle">From circuit connections to faces, reactions, gestures, and browser control</p>
+  <div class="hero">This guide is based on the Arduino firmware and control page in this repository. The computer sends <b>52 faces</b>, <b>37 reactions</b>, and <b>19 head gestures</b> to the Uno over USB.</div>
+  <p><span class="tag">Arduino Uno</span><span class="tag">SSD1306 OLED 128×64</span><span class="tag">2 servos</span><span class="tag">TTP223 touch</span><span class="tag">USB browser control</span></p>
+  <div class="warning"><b>Important limitation:</b> This repository contains the firmware and web control page. It does not include robot body/head CAD, 3D-print files, exact bracket dimensions, or a casing drawing. This guide explains the electronics and software; build the mechanical frame to fit your parts.</div>
+  <p class="small">Use the datasheet for your module and servos to confirm operating voltage and wire colors.</p>
+  <div class="footer">YUYK PommAI Uno • Build & Setup Guide</div>
+</section>
+
+<section class="page">
+  <h2>1. Required Parts</h2>
+  <table>
+    <thead><tr><th>Part</th><th>Quantity</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Arduino Uno R3 or compatible board</td><td>1</td><td>USB data cable and the appropriate driver. CH340 boards may require the CH340 driver.</td></tr>
+      <tr><td>SSD1306 I2C OLED, 128×64</td><td>1</td><td>4-pin module: SDA, SCL, VCC, GND. Firmware checks addresses 0x3C and 0x3D.</td></tr>
+      <tr><td>Hobby servo, SG90 or MG90S</td><td>2</td><td>One for pan (left/right), one for tilt (up/down).</td></tr>
+      <tr><td>TTP223 touch sensor</td><td>1</td><td>OUT digital signal, 5V, GND.</td></tr>
+      <tr><td>Regulated 5V, 2A supply</td><td>1</td><td>Recommended for both servos.</td></tr>
+      <tr><td>470 µF capacitor</td><td>1</td><td>Connect across servo supply +5V and GND. Check polarity.</td></tr>
+      <tr><td>Jumper wires and breadboard or terminal blocks</td><td>As needed</td><td>Use solid, secure connections in the final assembly.</td></tr>
+      <tr><td>Head/body frame, servo brackets, fasteners</td><td>As needed</td><td>The repository has no mechanical design. Make mounts that fit the servos.</td></tr>
+    </tbody>
+  </table>
+  <h3>Safety First</h3>
+  <ul>
+    <li>Disconnect USB and the servo supply before changing wiring.</li>
+    <li>Never force the servo horn or head by hand. Keep fingers away from moving parts.</li>
+    <li>Do not power servos directly from the Uno 5V pin for normal use. Use a separate regulated 5V/2A supply.</li>
+    <li>Do not connect the external supply's +5V to the Uno 5V pin. Supply +5V only to the servos and join supply GND to Uno GND.</li>
+  </ul>
+  <div class="tip"><b>Test order:</b> First test the board and OLED, then the touch sensor, and finally the servos with separate power. Disconnect power and check wiring after each stage.</div>
+  <div class="footer">Parts and safety</div>
+</section>
+
+<section class="page">
+  <h2>2. Wiring and Pin Connections</h2>
+  <div class="diagram-grid">
+    <div class="diagram">
+      <h3>Head Layout</h3>
+      <p><b>OLED and touch pad</b><br>OLED face assembly at the top; TTP223 touch pad beside or behind the head.</p>
+      <p><b>Tilt servo</b><br>D10 · up/down<br>Mounted so the head tilts vertically.</p>
+      <p><b>Pan servo</b><br>D9 · left/right<br>Mounted at the bottom of the head assembly.</p>
+      <p class="small">Illustrative only — not to scale.</p>
+    </div>
+    <div class="diagram">
+      <h3>Wiring Map</h3>
+      <p><b>OLED:</b> SDA → A4, SCL → A5, VCC/GND → 5V/GND.</p>
+      <p><b>Touch:</b> OUT → D2, VCC/GND → 5V/GND.</p>
+      <p><b>Pan servo:</b> signal → D9.</p>
+      <p><b>Tilt servo:</b> signal → D10.</p>
+      <p><b>Servo power:</b> external regulated 5V/2A plus GND joined to Uno GND.</p>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Module / wire</th><th>Arduino Uno connection</th><th>Check</th></tr></thead>
+    <tbody>
+      <tr><td>OLED SDA</td><td>A4 (SDA)</td><td>I2C data</td></tr>
+      <tr><td>OLED SCL</td><td>A5 (SCL)</td><td>I2C clock</td></tr>
+      <tr><td>OLED VCC / GND</td><td>5V / GND</td><td>Confirm the voltage marking on the module.</td></tr>
+      <tr><td>Pan servo signal</td><td>D9</td><td>Usually orange or yellow.</td></tr>
+      <tr><td>Tilt servo signal</td><td>D10</td><td>Usually orange or yellow.</td></tr>
+      <tr><td>Both servo + / −</td><td>External 5V supply + / −</td><td>Red is usually +; brown or black is usually −. Check the servo datasheet.</td></tr>
+      <tr><td>External supply GND</td><td>Uno GND</td><td>Both grounds must share a common ground.</td></tr>
+      <tr><td>TTP223 OUT</td><td>D2</td><td>Output goes HIGH while touched.</td></tr>
+      <tr><td>TTP223 VCC / GND</td><td>5V / GND</td><td>Join sensor GND to Uno GND.</td></tr>
+      <tr><td>470 µF capacitor</td><td>Between servo +5V and GND</td><td>For electrolytic capacitors, negative stripe to GND and positive lead to +5V.</td></tr>
+    </tbody>
+  </table>
+  <div class="warning"><b>Do not cross the connections:</b> Servo signal wires go only to D9/D10. Supply +5V/GND goes to the servo power leads. Without a common ground, servo control may not work reliably.</div>
+  <h3>Mechanical Head Assembly</h3>
+  <ol>
+    <li>Mount the pan servo at the base frame and mount the tilt servo on the moving bracket above it.</li>
+    <li>Secure the OLED and touch pad firmly. Do not pinch the display ribbon or PCB with the bracket.</li>
+    <li>The firmware motion limits are pan ±60° and tilt ±25°. Do not force the linkage outside these limits while unpowered.</li>
+    <li>If the head or horn contacts anything during a test, immediately switch off the power. Correct the bracket and test again.</li>
+  </ol>
+  <p class="small">These limits are firmware limits. If your frame has a smaller range, reduce <code>PAN_LIMIT</code> and <code>TILT_LIMIT</code>.</p>
+  <div class="footer">Connections and head assembly</div>
+</section>
+
+<section class="page">
+  <h2>3. Firmware Upload and First Power-On</h2>
+  <h3>Arduino IDE Setup</h3>
+  <ol>
+    <li>Install and open the Arduino IDE. Connect the Uno to the computer using a USB data cable.</li>
+    <li>Open <code>arduino/pommai_uno/pommai_uno.ino</code>. Keep <code>gestures.h</code> in the same sketch folder.</li>
+    <li>Select <b>Tools → Board → Arduino AVR Boards → Arduino Uno</b>, then select the Uno COM port under <b>Tools → Port</b>.</li>
+    <li>The sketch uses the built-in <code>Wire</code> and <code>Servo</code> libraries. No additional project library is required.</li>
+    <li>Press <b>Upload</b>. If upload fails, verify the board and COM port and close any Serial Monitor using the port.</li>
+  </ol>
+  <h3>First Boot Check</h3>
+  <ol>
+    <li>Before attaching servos to the frame, verify the wiring and ensure the head has clear movement.</li>
+    <li>Reset or power the board. Opening Serial Monitor at <b>500000 baud</b> should show <code>READY:YUYK-Uno</code>, or an OLED-related warning.</li>
+    <li>The OLED should show idle eyes. The eyes blink normally and may glance around slowly when Auto is enabled.</li>
+    <li>Close Serial Monitor before opening browser control. Only one application can use a USB serial port at a time.</li>
+  </ol>
+  <div class="note"><b>OLED not found:</b> Check SDA → A4, SCL → A5, VCC, and GND. In the browser Console, send <code>SCAN</code>. <code>I2C:3C</code> or <code>I2C:3D</code> means the display is present; <code>I2C:none</code> means check the wiring, power, or module.</div>
+  <div class="warning"><b>First servo test:</b> Confirm that the frame cannot collide with the head before applying servo power. If there is servo jitter or reset, verify the separate 5V/2A supply, common GND, and 470 µF capacitor.</div>
+  <div class="footer">Firmware setup</div>
+</section>
+
+<section class="page">
+  <h2>4. Using the Web Control Page</h2>
+  <ol>
+    <li>Open <code>index.html</code> in Chrome or Edge on a desktop computer.</li>
+    <li>Press <b>Connect</b>, then select the Arduino Uno or CH340 serial port in the browser prompt.</li>
+    <li>Allow the browser's serial permission request. Once connected, faces and animations appear on the OLED.</li>
+  </ol>
+  <div class="note">Desktop Chrome or Edge with Web Serial support is required for USB serial control. Phones can view the control page and faces; direct Uno USB serial connection may depend on browser and phone support.</div>
+  <h3>Controls</h3>
+  <table>
+    <thead><tr><th>Control</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td>Faces</td><td>Select a face; it remains displayed until another face is selected.</td></tr>
+      <tr><td>Reactions</td><td>Play an animation for approximately 2.5–6 seconds, then return to the previous face or idle eyes.</td></tr>
+      <tr><td>Head pad</td><td>Drag to choose pan and tilt directions.</td></tr>
+      <tr><td>Gestures</td><td>Choose Nod, Shake, Peek, Scan, Dance, and other movements.</td></tr>
+      <tr><td>Auto</td><td>Enabled by default. Steps back during user activity and resumes when the robot is left alone.</td></tr>
+      <tr><td>Touch pad</td><td>A short touch sends a TAP event; a long press sends a LONG event. Page tap behavior selects the next face.</td></tr>
+      <tr><td>Theme</td><td>Choose light, dark, or automatic theme beside the Connect button.</td></tr>
+    </tbody>
+  </table>
+  <h3>Keyboard Commands</h3>
+  <table>
+    <thead><tr><th>Key</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>Space</td><td>Pause / play</td></tr>
+      <tr><td>Arrow keys</td><td>Move the head</td></tr>
+      <tr><td>C</td><td>Move to center / forward</td></tr>
+      <tr><td>N</td><td>Next face</td></tr>
+      <tr><td>R</td><td>Random reaction</td></tr>
+      <tr><td>/</td><td>Search faces</td></tr>
+    </tbody>
+  </table>
+  <p class="small">The page can be hosted over HTTPS, for example through GitHub Pages. Robot control still requires an approved USB serial connection in the browser.</p>
+  <div class="footer">Browser control</div>
+</section>
+
+<section class="page">
+  <h2>5. Test Commands and Calibration</h2>
+  <p>Send commands from the page Console or Arduino Serial Monitor at <b>500000 baud</b>, using newline as the line ending. Close Serial Monitor before opening browser control.</p>
+  <table>
+    <thead><tr><th>Command</th><th>Purpose / expected result</th></tr></thead>
+    <tbody>
+      <tr><td><code>PING</code></td><td>Connection test; returns <code>PONG:YUYK-Uno</code>.</td></tr>
+      <tr><td><code>INFO</code></td><td>Firmware version, uptime, free RAM, OLED address, and error count.</td></tr>
+      <tr><td><code>SCAN</code></td><td>Lists I2C device addresses.</td></tr>
+      <tr><td><code>SERVO:CENTER</code></td><td>Moves the head toward center slowly.</td></tr>
+      <tr><td><code>SERVO:20,10</code></td><td>Pan 20°, tilt 10°. Constrained to firmware limits.</td></tr>
+      <tr><td><code>SERVO:30</code></td><td>Moves pan only and keeps the current tilt.</td></tr>
+      <tr><td><code>SERVO:TEST</code></td><td>Runs a small pan/tilt test. Switch off immediately if the head collides.</td></tr>
+      <tr><td><code>SERVO:STATUS</code></td><td>Displays servo pins and movement/touch counters.</td></tr>
+      <tr><td><code>SERVO:MEASURE</code></td><td>Measures PWM pulses on pins 9 and 10, then returns to center.</td></tr>
+      <tr><td><code>SERVO:RELAX</code></td><td>Detaches servo signals and releases holding torque.</td></tr>
+      <tr><td><code>G:NOD</code> / <code>G:2</code></td><td>Runs a gesture by name or gesture number.</td></tr>
+      <tr><td><code>MOV:0</code> / <code>MOV:1</code></td><td>Turns head movement off or on. Off returns to center.</td></tr>
+      <tr><td><code>AUTO:0</code> / <code>AUTO:1</code></td><td>Turns idle-eye glances off or on.</td></tr>
+      <tr><td><code>IDLE</code> / <code>CLS</code></td><td>Shows robot eyes or clears the OLED.</td></tr>
+    </tbody>
+  </table>
+  <h3>Servo Direction and Center Calibration</h3>
+  <ul>
+    <li>If the head is not straight at center, adjust <code>PAN_TRIM</code> or <code>TILT_TRIM</code> slightly in the sketch and upload again.</li>
+    <li>If left/right or up/down directions are reversed, set <code>PAN_REVERSED</code> or <code>TILT_REVERSED</code> to <code>true</code>.</li>
+    <li>If the bracket range is smaller than the firmware range, reduce <code>PAN_LIMIT</code> (default 60°) or <code>TILT_LIMIT</code> (default 25°).</li>
+    <li>Change one setting at a time and upload/test. Set the mechanical center before attaching or aligning the horn.</li>
+  </ul>
+  <div class="warning">Never force a servo against a mechanical stop using large trim or limit values. Switch off immediately if there is gear noise, vibration, overheating, or supply reset.</div>
+  <div class="footer">Diagnostics and calibration</div>
+</section>
+
+<section class="page">
+  <h2>6. Gestures, Troubleshooting, and Completion</h2>
+  <h3>19 Built-In Gestures</h3>
+  <p class="two-col">CENTER • PERK • NOD • WIGGLE • SHAKE • STARTLE • DROOP • YAWN • LOOK • PEEK • SCAN • SWAY • GLANCE • TREMBLE • DOUBLE • DANCE • BUZZ • LAUGH • TEST</p>
+  <h3>Troubleshooting</h3>
+  <table>
+    <thead><tr><th>Symptom</th><th>Check / solution</th></tr></thead>
+    <tbody>
+      <tr><td>Board or port error during upload</td><td>Select the Uno board and correct COM port. Verify a USB data cable and CH340 driver if needed. Close Serial Monitor in other apps.</td></tr>
+      <tr><td>OLED remains dark</td><td>Check OLED power and A4/A5 SDA/SCL. Send <code>SCAN</code>. If it reports <code>I2C:none</code>, check wires, module, and power.</td></tr>
+      <tr><td>Servo does not move</td><td>Check D9 pan, D10 tilt, servo power polarity, common GND, <code>MOV:1</code>, and <code>SERVO:STATUS</code>.</td></tr>
+      <tr><td>Board resets or OLED freezes</td><td>Use a separate regulated 5V/2A supply for the servos, common GND with Uno, and a 470 µF capacitor on the servo rail. Repair loose wires.</td></tr>
+      <tr><td>Servo direction is reversed</td><td>Change <code>PAN_REVERSED</code> or <code>TILT_REVERSED</code> and upload again.</td></tr>
+      <tr><td>Touch tap is not detected</td><td>Check TTP223 OUT → D2, VCC, and GND. Wait a few hundred milliseconds after boot while the sensor is untouched.</td></tr>
+      <tr><td>Browser cannot list or connect to port</td><td>Use desktop Chrome or Edge, close Serial Monitor, disconnect other serial apps, and grant the browser port permission.</td></tr>
+      <tr><td>Head contacts the bracket</td><td>Switch off power, correct bracket/horn alignment, and reduce firmware pan or tilt limits.</td></tr>
+    </tbody>
+  </table>
+  <h3>Before Operation Checklist</h3>
+  <ul>
+    <li>OLED is on A4/A5; touch OUT is D2; pan/tilt signals are D9/D10.</li>
+    <li>Servos have correct 5V power; external supply GND is joined to Uno GND.</li>
+    <li>No frame or cable contacts the head through its full travel.</li>
+    <li>Firmware upload is complete; Serial Monitor is closed; Uno port is connected in Chrome or Edge.</li>
+  </ul>
+  <div class="tip"><b>Normal operation:</b> Disconnecting the browser does not stop the Uno from showing idle eyes. While the browser is connected, the page sends faces and animations for the OLED to draw; the Uno does not store all faces in its memory.</div>
+  <div class="footer">YUYK PommAI Uno • Guide created from the repository firmware and README</div>
+</section>
+
+</body>
+</html>
