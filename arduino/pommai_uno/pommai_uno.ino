@@ -43,7 +43,7 @@
 #define US_PER_DEG     10.6f  // pulse width per degree (SG90 / MG90S)
 
 #define TICK_MS              20
-#define GESTURE_DEG_PER_SEC  240   // speed cap for gestures; softens current spikes
+#define GESTURE_DEG_PER_SEC  270   // speed cap for gestures; softens current spikes
 #define FOLLOW_DEG_PER_SEC   400   // speed cap when following the slider
 #define GENTLE_DEG_PER_SEC   150   // speed cap for M:, the motion that goes with a face; less current
 #define SETTLE_MS            250   // pulses stop this long after a move, so the servos rest quietly
@@ -207,12 +207,12 @@ static void idleTick(uint32_t now) {
         lookUntil = 0;
         eyeShift = 0;
         if (movement) followTo(0, 0, true);
-        nextLook = now + 8000 + random(12000);
+        nextLook = now + 4000 + random(6000);
     } else if (autoMode && !lookUntil && (int32_t)(now - nextLook) >= 0) {
         const int8_t dir = random(2) ? 1 : -1;
         eyeShift = dir * 12;
         if (movement) followTo(dir * 18, 4, true);
-        lookUntil = now + 1200 + random(1200);
+        lookUntil = now + 800 + random(800);
     }
     if (oledOk && (h != shownEyes || eyeShift != shownShift)) {
         drawEyes(h, eyeShift);
@@ -260,7 +260,8 @@ static void startKey() {
     toPos[1] = clampf(k.tilt, -TILT_LIMIT, TILT_LIMIT);
     const float widest = max(fabs(toPos[0] - pos[0]), fabs(toPos[1] - pos[1]));
     const uint16_t minMs = (uint16_t)(widest * 1000.0f / GESTURE_DEG_PER_SEC);
-    keyMs = k.ms > minMs ? k.ms : minMs;
+    const uint16_t quickerMs = (uint16_t)(k.ms * 0.9f);
+    keyMs = quickerMs > minMs ? quickerMs : minMs;
     keyStart = millis();
 }
 
@@ -507,7 +508,7 @@ static void handleLine(char *s) {
     } else if (!strcasecmp_P(s, PSTR("IDLE"))) {
         idleMode = true;
         shownEyes = 0;   // redraw
-        nextLook = millis() + 4000;
+        nextLook = millis() + 2000;
         Serial.print(F("OK:IDLE\n"));
     } else if (!strcasecmp_P(s, PSTR("CLS"))) {
         idleMode = false;

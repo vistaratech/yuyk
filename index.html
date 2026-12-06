@@ -401,7 +401,8 @@ function sleep(ms) {
 }
 const BAUD = 500000;           // as in pommai_uno.ino
 const HEAD_MOTION_GAIN = 1.25;
-const REACTION_MIN_MS = 2500, REACTION_MAX_MS = 6000;
+const REACTION_SPEED = 1.4;
+const REACTION_MIN_MS = 1800, REACTION_MAX_MS = 4300;
 const PAN_LIMIT = 60, TILT_LIMIT = 25;
 
 // ------------------------------------------------------------------ icons
@@ -815,7 +816,7 @@ function react(r, auto = false) {
   const face = byFile.get(r.face);
   if (!reactionTimer) baseFace = current;
   clearTimeout(reactionTimer);
-  const duration = Math.min(REACTION_MAX_MS, Math.max(REACTION_MIN_MS, 2 * load(face).total));
+  const duration = Math.min(REACTION_MAX_MS, Math.max(REACTION_MIN_MS, 2 * load(face).total / REACTION_SPEED));
   reactionStartAt = Date.now();
   reactionEndsAt = Date.now() + duration;
   reactionTimer = setTimeout(backToNormal, duration);
@@ -842,18 +843,15 @@ function nextFace() {   // a tap on the head, as on the ESP32: the next face, wi
 function surprise() { react(DATA.reactions[Math.floor(Math.random() * DATA.reactions.length)]); }
 
 // ------------------------------------------------------------------ Auto: does things by itself when left alone
-// After IDLE_MS with nobody using the page: a reaction now and then, little glances and new
-// resting faces, as the ESP32 robot does; sleepy and much calmer from 10 pm to 7 am.
-const IDLE_MS = 20000;
+// After IDLE_MS with nobody using the page: reactions, little glances and new resting faces.
+const IDLE_MS = 10000;
 let autoOn = true, autoActive = false, lastUser = Date.now();
 try { autoOn = localStorage.getItem('yuyk-auto') !== '0'; } catch (e) { /* stays on */ }
 const MOODS = [['happy', 3], ['wink', 2], ['cute', 2], ['love', 2], ['excited', 2], ['thinking', 2], ['peek', 2], ['starry', 1], ['yes', 1],
   ['dance', 1], ['laugh', 1], ['scan', 1], ['cool', 1], ['shy', 1], ['smug', 1], ['confused', 1], ['heartbeat', 1], ['eyeroll', 1],
   ['suspicious', 1], ['wave', 1], ['hello', 1]];
-const NIGHT = [['sleepy', 3], ['yawn', 2]];
 const RESTING = faces.filter((f) => f.kind === 'emotion' || f.kind === 'eye');
 const reactionByName = new Map(DATA.reactions.map((r) => [r.name, r]));
-const isNight = () => { const h = new Date().getHours(); return h >= 22 || h < 7; };
 function weighted(list) {
   let x = Math.random() * list.reduce((a, [, w]) => a + w, 0);
   for (const [name, w] of list) { if ((x -= w) < 0) return name; }
@@ -866,14 +864,13 @@ function userDid() {   // the person is using it: Auto steps back until they lea
 function autoStep() {
   autoActive = true;
   const roll = Math.random();
-  if (isNight()) { react(reactionByName.get(weighted(NIGHT)), true); return; }
   if (roll < 0.55) { react(reactionByName.get(weighted(MOODS)), true); return; }
   const f = RESTING[Math.floor(Math.random() * RESTING.length)];
   show(f, { note: 'Auto · ' + describe(f) });
 }
 async function autoLoop() {
   for (;;) {
-    await sleep(isNight() ? 40000 + Math.random() * 40000 : 12000 + Math.random() * 14000);
+    await sleep(6000 + Math.random() * 6000);
     if (!autoOn || paused || reactionTimer || Date.now() - lastUser < IDLE_MS) continue;
     autoStep();
   }
@@ -1048,7 +1045,7 @@ function animate(t) {
   }
   if (current && !paused) {
     const i = reactionTimer && reactionStartAt
-      ? frameAt(current, Math.max(0, Date.now() - reactionStartAt))
+      ? frameAt(current, Math.max(0, Date.now() - reactionStartAt) * REACTION_SPEED)
       : frameAt(current, t);
     const key = current.file + i;
     if (key !== nowShown) { draw($('nowCanvas'), load(current).raw[i]); nowShown = key; }
